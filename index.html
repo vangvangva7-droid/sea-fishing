@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-QcgF9fW2YUSVGb2zKx84Eonzvk9iL//kW6XP20j/ewI=' 'sha256-x7iBs7PDPdtptqnlp72M0mna4Mqc67gzWEnrxa531aA='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-GrnmGg7NTnHyIFI358dXXVcOqmbEEIMf4n+u6nGAeow=' 'sha256-Llxp1wMQMEF1ridjNEOPe1CFvRtWKnsM7efYPBPBV08='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://nominatim.openstreetmap.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5f7d">
 <link rel="manifest" href="manifest.json">
@@ -199,6 +199,8 @@ button{cursor:pointer}
 .frow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stack{display:flex;flex-direction:column;gap:10px}
 .btn.big{min-height:52px;font-size:16px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);text-align:center}
+.links a.btn,.links .btn{min-height:42px}
 label.btn{display:inline-flex;align-items:center;cursor:pointer}
 .clog,.info .clog{list-style:none;margin:10px 0 0;padding:0}
 .clog li{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--surface)}
@@ -314,7 +316,8 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
         <h2>자료와 한계</h2>
         <p>파고·너울·수온·조위는 Open-Meteo 해양 예보, 바람·날씨는 Open-Meteo 기상 예보의 현재 시각 값입니다(<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>, CC BY 4.0). 부이 실측값이 아닌 수치모델 값이고, 포인트 바로 앞이 아닌 가까운 앞바다 격자의 값입니다.</p>
         <p>만조·간조 시각은 모델 조위에서 계산한 추정이라 수십 분 차이가 날 수 있습니다. 상태 등급과 체감 파고는 이 앱의 자체 기준이며 안전을 보장하지 않습니다.</p>
-        <p>예상 어종은 해역·지형·시기 기준의 일반적인 대상어이고 실제 조황이 아닙니다. 포인트 위치는 항·해변 단위의 근사 좌표입니다. 지도 © OpenStreetMap contributors, © CARTO. 위성 사진 출처: Esri, Vantor, Earthstar Geographics.</p>
+        <p>예상 어종은 해역·지형·시기 기준의 일반적인 대상어이고 실제 조황이 아닙니다. 포인트 위치는 항·해변 단위의 근사 좌표입니다. 지도 © OpenStreetMap contributors. 위성 사진과 예비 지도 출처: Esri, Vantor, Earthstar Geographics.</p>
+        <p>포인트나 낚시점의 주소를 보여 줄 때는 그 좌표를 오픈스트리트맵 주소 서버에 보내 근사 주소를 받아옵니다.</p>
         <p>내 포인트, 조과 기록, 즐겨찾기는 이 휴대폰에만 저장되고 다른 사람에게 보이지 않습니다. 휴대폰 위치는 거리 계산과 내 포인트 저장에만 쓰고 어디에도 보내지 않습니다. 백업은 “기록” 탭에서 할 수 있습니다.</p>
       </div>
     </section>
@@ -665,6 +668,20 @@ function openNow(oh,ms){
   if(!parsed) return null;
   return res===null?false:res; /* 규칙에 없는 요일·시간은 닫힌 것으로 봄 */
 }
+/* 주소 서버(Nominatim) 응답을 한국식 순서(도 → 시·군 → 읍·면·동 → 도로명)로 정리 */
+function fmtAddr(j){
+  var a=j&&j.address,out=[],seen={};
+  function add(v){if(v==null) return; v=String(v).trim(); if(v&&!seen[v]){seen[v]=1;out.push(v);}}
+  if(a){
+    add(a.province||a.state||a.region); add(a.city||a.county); add(a.borough||a.city_district||a.town||a.municipality);
+    add(a.suburb||a.quarter||a.village||a.neighbourhood||a.hamlet); add(a.road); add(a.house_number);
+  }
+  if(out.length<2&&j&&typeof j.display_name==='string'){
+    out=[];seen={};
+    j.display_name.split(',').map(function(x){return x.trim();}).reverse().forEach(function(x){if(x&&x!=='대한민국'&&!/^\d{5}$/.test(x)) add(x);});
+  }
+  return out.join(' ').slice(0,90);
+}
 function seaOf(lat,lon){
   if(lat<34.15&&lon>125.9&&lon<127.3) return 'J';
   if(lon>=129.13&&lat>=35.1) return 'E';
@@ -675,14 +692,14 @@ function seaOf(lat,lon){
 }
 var WMO={0:'맑음',1:'대체로 맑음',2:'구름 조금',3:'흐림',45:'안개',48:'안개',51:'약한 이슬비',53:'이슬비',55:'강한 이슬비',56:'어는 이슬비',57:'어는 이슬비',
 61:'약한 비',63:'비',65:'강한 비',66:'어는 비',67:'어는 비',71:'약한 눈',73:'눈',75:'강한 눈',77:'싸락눈',80:'소나기',81:'소나기',82:'강한 소나기',85:'눈 소나기',86:'강한 눈 소나기',95:'뇌우',96:'우박 동반 뇌우',99:'우박 동반 뇌우'};
-if(typeof module!=='undefined') module.exports={parsePoints:parsePoints,speciesFor:speciesFor,newMoonMs:newMoonMs,lunarDay:lunarDay,mulddae:mulddae,exposure:exposure,windSide:windSide,assess:assess,tideExtrema:tideExtrema,rainWord:rainWord,rainSpells:rainSpells,openNow:openNow,seaOf:seaOf,bearing:bearing,distKm:distKm,dir8:dir8,FISH:FISH,RAW:RAW,TERR:TERR,SEAS:SEAS};
+if(typeof module!=='undefined') module.exports={parsePoints:parsePoints,speciesFor:speciesFor,newMoonMs:newMoonMs,lunarDay:lunarDay,mulddae:mulddae,exposure:exposure,windSide:windSide,assess:assess,tideExtrema:tideExtrema,rainWord:rainWord,rainSpells:rainSpells,openNow:openNow,fmtAddr:fmtAddr,seaOf:seaOf,bearing:bearing,distKm:distKm,dir8:dir8,FISH:FISH,RAW:RAW,TERR:TERR,SEAS:SEAS};
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous"></script>
 <script id="ui">
 (function(){
 'use strict';
 var MAR='https://marine-api.open-meteo.com/v1/marine', WX='https://api.open-meteo.com/v1/forecast';
-var OVP='https://overpass-api.de/api/interpreter';
+var OVPS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 var CACHE_KEY='seafish.cache.v3', CUSTOM_KEY='seafish.custom.v1', FAV_KEY='seafish.fav.v1', SAT_KEY='seafish.sat.v1', CATCH_KEY='seafish.catch.v1', CACHE_MS=10*60000, REFRESH_MS=30*60000;
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -954,19 +971,16 @@ function initMap(){
   if(!window.L){$('map').innerHTML='<div class="nomap">지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요. 아래 “목록”은 그대로 쓸 수 있습니다.</div>';return;}
   var wide=window.innerWidth>=900;
   map=L.map('map',{zoomControl:wide,attributionControl:true}).setView([35.9,127.9],wide?7:6);
-  var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
-  var carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/'+(dark?'dark_all':'rastertiles/voyager')+'/{z}/{x}/{y}{r}.png',
-    {maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});
+  var ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
   var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'});
-  var primary=(location.protocol!=='file:'&&!dark)?osm:carto, backup=primary===osm?carto:osm, e1=0,e2=0,e3=0;
+  var street=L.tileLayer(ESRI+'World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'지도: Esri'});
+  var primary=osm, backup=street, e1=0,e2=0,e3=0;
   baseStd=primary;
   /* 기본 지도를 못 받으면 다른 지도로 바꾸고, 그것도 안 되면 화면에 알림 */
   primary.on('tileerror',function(){e1++;if(e1===6&&baseStd===primary){var on=map.hasLayer(primary);if(on) map.removeLayer(primary);baseStd=backup;if(on) backup.addTo(map);}});
   backup.on('tileerror',function(){e2++;if(e2===6) tileFail();});
-  baseSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    {maxZoom:19,maxNativeZoom:18,attribution:'위성 사진: Esri, Vantor, Earthstar Geographics'});
-  satLabels=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-    {maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});
+  baseSat=L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:18,attribution:'위성 사진: Esri, Vantor, Earthstar Geographics'});
+  satLabels=L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,attribution:''});
   baseSat.on('tileerror',function(){e3++;if(e3===6) tileFail();});
   setSat(lsGet(SAT_KEY)===true);
   function zc(){map.getContainer().classList.toggle('zl',map.getZoom()<9);}
@@ -1045,7 +1059,7 @@ function arrow(deg){
 function renderDetail(p,loadHourly){
   var c=p.cur||{},a=p.as,lv=a?a.lv:-1,ld=lunarDay(Date.now()),mu=mulddae(ld,p.sea),f=faceOf(p);
   var month=+kstStr(Date.now()).slice(5,7), fish=speciesFor(p,month), q=encodeURIComponent(p.name), fav=isFav(p.id);
-  var keep={rain:$('rainBox')&&!loadHourly?$('rainBox').innerHTML:null,tide:$('tideBox')&&!loadHourly?$('tideBox').innerHTML:null,hour:$('hourBox')&&!loadHourly?$('hourBox').innerHTML:null,top:$('vDetail').scrollTop};
+  var keep={addr:$('addrBox')&&!loadHourly?esc($('addrBox').textContent):null,rain:$('rainBox')&&!loadHourly?$('rainBox').innerHTML:null,tide:$('tideBox')&&!loadHourly?$('tideBox').innerHTML:null,hour:$('hourBox')&&!loadHourly?$('hourBox').innerHTML:null,top:$('vDetail').scrollTop};
   var h='<div class="dhead"><button type="button" class="btn sm" id="dBack">‹ 뒤로</button>'+
     (p.tmp?'<button type="button" class="btn sm pri" id="dSave">내 포인트로 저장</button>':'<button type="button" class="btn sm'+(fav?' on':'')+'" id="dFav" aria-pressed="'+fav+'">'+(fav?'★ 즐겨찾기':'☆ 즐겨찾기')+'</button>')+'</div><div class="dbody">'+
     '<h2>'+esc(p.name)+'</h2>'+
@@ -1064,6 +1078,10 @@ function renderDetail(p,loadHourly){
     '<div class="cell"><div class="k">지금 강수량</div><div class="v">'+n1(c.precip)+'<small> mm/h</small></div><div class="s">'+esc(rainWord(c.precip,c.code))+'</div></div>'+
     '<div class="cell"><div class="k">수온</div><div class="v">'+n1(c.sst)+'<small> ℃</small></div><div class="s">'+(c.sst==null?'':c.sst<10?'저수온, 활성 낮을 수 있음':c.sst>=26?'고수온':'')+'</div></div>'+
     '</div>';
+  h+='<div class="sec"><h3>주소·내비게이션 <small class="num">'+p.lat.toFixed(5)+', '+p.lon.toFixed(5)+'</small></h3>'+
+    '<div class="tide"><span class="tb" id="addrBox">'+(keep.addr||'주소를 찾는 중입니다')+'</span></div>'+
+    '<div class="links" style="margin-top:8px"><button type="button" class="btn" id="dAddrCopy">주소 복사</button><button type="button" class="btn" id="dCoordCopy">좌표 복사</button>'+linksHTML(navLinks(p.lat,p.lon,p.name),'')+'</div>'+
+    '<p class="note">T맵과 네이버 지도 버튼은 그 앱이 깔려 있어야 열립니다. 주소는 동·리와 도로명까지의 근사 주소이니, 차량 내비에는 포인트 이름이나 좌표를 함께 써 보세요.</p></div>';
   h+='<div class="sec"><h3>비·눈 예보 <small>시간당 강수량 기준</small></h3><div id="rainBox">'+(keep.rain||'<p class="note">강수 예보를 불러오는 중입니다.</p>')+'</div></div>';
   h+=catchSectionHTML(p);
   h+='<div class="sec"><h3>지형별 판단 <small>바다 방향 '+(f!=null?dir8(f)+'쪽'+(p.face==null?' (자동 추정)':''):'모름')+'</small></h3>'+
@@ -1106,6 +1124,10 @@ function renderDetail(p,loadHourly){
     state.sel=null; setView(state.prev); afterLoad();
   };
   if($('dCatch')) $('dCatch').onclick=function(){openCatch(p);};
+  $('dAddrCopy').onclick=function(){var t=$('addrBox').textContent;copyText(/찾는 중|찾지 못/.test(t)?p.lat.toFixed(5)+', '+p.lon.toFixed(5):t,this);};
+  $('dCoordCopy').onclick=function(){copyText(p.lat.toFixed(5)+', '+p.lon.toFixed(5),this);};
+  if(loadHourly) addrOf(p.lat,p.lon).then(function(t){if(state.sel===p.id&&$('addrBox')) $('addrBox').textContent=t||'주소를 찾지 못했습니다. 좌표를 써 주세요.';},
+    function(){if(state.sel===p.id&&$('addrBox')) $('addrBox').textContent='주소를 찾지 못했습니다. 좌표를 써 주세요.';});
   $('dShop').onclick=function(){
     if(!map){openShopModal(p.lat,p.lon,p.custom||p.tmp?'':p.name,'지도를 불러오지 못했습니다. 아래 지도 앱에서 찾아보세요.');return;}
     state.sel=null; if(p.tmp) tmpPoint=null; setView('map'); state.peek=p.tmp?null:p.id; renderPeek(); renderMarkers();
@@ -1350,9 +1372,15 @@ function importData(text){
 }
 
 /* ---------- 지형 데이터 (OpenStreetMap) ---------- */
-function overpass(q){
-  return fetch(OVP,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}})
-    .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return r.json();});
+function overpass(q){ /* 공개 서버가 자주 붐벼서 12초 안에 답이 없으면 다음 서버로 넘어감 */
+  var i=0;
+  function attempt(){
+    var ctl=window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort();},12000):null;
+    return fetch(OVPS[i],{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl?ctl.signal:undefined})
+      .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return r.json();})
+      .then(function(j){if(tm) clearTimeout(tm);return j;},function(e){if(tm) clearTimeout(tm);i++;if(i<OVPS.length) return attempt();throw e;});
+  }
+  return attempt();
 }
 function classify(tags){
   if(!tags) return null;
@@ -1423,7 +1451,29 @@ function shopLinks(lat,lon,name){
           ['네이버 지도에서 찾기','https://map.naver.com/p/search/'+nq],
           ['구글 지도에서 근처 낚시점 보기','https://www.google.com/maps/search/'+encodeURIComponent('낚시점')+'/@'+lat.toFixed(5)+','+lon.toFixed(5)+',14z']];
 }
-function linksHTML(ls,cls){return ls.map(function(x){return '<a class="'+cls+'" target="_blank" rel="noopener" href="'+esc(x[1])+'">'+esc(x[0])+'</a>';}).join('');}
+function linksHTML(ls,cls){return ls.map(function(x){return '<a class="'+cls+'"'+(/^https:/.test(x[1])?' target="_blank" rel="noopener"':'')+' href="'+esc(x[1])+'">'+esc(x[0])+'</a>';}).join('');}
+/* ---------- 주소·내비게이션 ---------- */
+var ADDR_KEY='seafish.addr.v1', addrCache=lsGet(ADDR_KEY); if(!addrCache||typeof addrCache!=='object'||Array.isArray(addrCache)) addrCache={};
+function addrOf(lat,lon){
+  var k=lat.toFixed(4)+','+lon.toFixed(4);
+  if(has(addrCache,k)) return Promise.resolve(addrCache[k]);
+  return getJSON('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=ko&lat='+lat.toFixed(5)+'&lon='+lon.toFixed(5)).then(function(j){
+    var t=fmtAddr(j);
+    if(t){var ks=Object.keys(addrCache); if(ks.length>300) delete addrCache[ks[0]]; addrCache[k]=t; lsSet(ADDR_KEY,addrCache);}
+    return t;
+  });
+}
+function navLinks(lat,lon,name){
+  var la=lat.toFixed(5),lo=lon.toFixed(5),nm=encodeURIComponent(name||'낚시 포인트');
+  return [['카카오맵 길안내','https://m.map.kakao.com/scheme/route?ep='+la+','+lo+'&by=car'],
+          ['T맵','tmap://route?goalname='+nm+'&goalx='+lo+'&goaly='+la],
+          ['네이버 지도 길안내','nmap://route/car?dlat='+la+'&dlng='+lo+'&dname='+nm+'&appname='+encodeURIComponent(location.host||'sea-fishing')],
+          ['구글 지도 길안내','https://www.google.com/maps/dir/?api=1&destination='+la+','+lo+'&travelmode=driving']];
+}
+function copyText(txt,btn){
+  var old=btn.textContent,done=function(ok){btn.textContent=ok?'복사했습니다':'복사하지 못했습니다';setTimeout(function(){if(btn.isConnected) btn.textContent=old;},1800);};
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function(){done(true);},function(){done(false);}); else done(false);
+}
 function openShopModal(lat,lon,name,lead){
   $('shLead').textContent=lead;
   $('shLinks').innerHTML=linksHTML(shopLinks(lat,lon,name),'btn big');
@@ -1463,13 +1513,14 @@ function loadShops(near){
         s1.textContent=st===true?'지금 영업 중(등록된 영업시간 기준)':st===false?'지금은 영업시간이 아님(등록된 영업시간 기준)':'영업시간 정보 없음';
         d.appendChild(s1);
         if(t.opening_hours){var o=document.createElement('div');o.textContent='영업시간: '+String(t.opening_hours).slice(0,80);d.appendChild(o);}
+        var ad=document.createElement('div'),tagAd=[t['addr:province'],t['addr:city'],t['addr:district'],t['addr:street'],t['addr:housenumber']].filter(function(x){return !!x;}).join(' ')||t['addr:full']||'';
+        ad.textContent='주소: '+(tagAd?String(tagAd).slice(0,90):'찾는 중'); d.appendChild(ad);
+        if(!tagAd) addrOf(lat,lon).then(function(x){ad.textContent=x?'주소(근사): '+x:'주소 정보 없음';},function(){ad.textContent='주소 정보 없음';});
         var ph=String(t.phone||t['contact:phone']||'').replace(/[^0-9+\-() ]/g,'').slice(0,24);
         if(ph){var pa=document.createElement('a');pa.className='pl';pa.href='tel:'+ph.replace(/[^0-9+]/g,'');pa.textContent='전화 '+ph;var pw=document.createElement('div');pw.className='pbtns';pw.appendChild(pa);d.appendChild(pw);}
         var bt=document.createElement('div'); bt.className='pbtns';
-        [['카카오맵','https://m.map.kakao.com/scheme/search?q='+encodeURIComponent(nm)+'&p='+lat.toFixed(5)+','+lon.toFixed(5)],
-         ['네이버 지도','https://map.naver.com/p/search/'+encodeURIComponent(nm)],
-         ['길찾기','https://www.google.com/maps/dir/?api=1&destination='+lat.toFixed(5)+','+lon.toFixed(5)]].forEach(function(x){
-          var a=document.createElement('a'); a.className='pl'; a.target='_blank'; a.rel='noopener'; a.href=x[1]; a.textContent=x[0]; bt.appendChild(a);});
+        [['카카오맵에서 보기','https://m.map.kakao.com/scheme/search?q='+encodeURIComponent(nm)+'&p='+lat.toFixed(5)+','+lon.toFixed(5)]].concat(navLinks(lat,lon,nm)).forEach(function(x){
+          var a=document.createElement('a'); a.className='pl'; if(/^https:/.test(x[1])){a.target='_blank';a.rel='noopener';} a.href=x[1]; a.textContent=x[0]; bt.appendChild(a);});
         d.appendChild(bt);
         L.popup({maxWidth:280}).setLatLng([lat,lon]).setContent(d).openOn(map);
       });
