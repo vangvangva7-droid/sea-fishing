@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-GrnmGg7NTnHyIFI358dXXVcOqmbEEIMf4n+u6nGAeow=' 'sha256-Llxp1wMQMEF1ridjNEOPe1CFvRtWKnsM7efYPBPBV08='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://nominatim.openstreetmap.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://dapi.kakao.com https://t1.daumcdn.net 'sha256-GrnmGg7NTnHyIFI358dXXVcOqmbEEIMf4n+u6nGAeow=' 'sha256-BzIDbkthlcstQIQiTaO1hy7avuh4bFAihDsGnStuSsw='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://nominatim.openstreetmap.org https://dapi.kakao.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5f7d">
 <link rel="manifest" href="manifest.json">
@@ -186,6 +186,7 @@ button{cursor:pointer}
 .pop b{font-size:15px}
 .pop .pbtns{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
 .pop .pst{font-weight:700;margin-top:2px}
+.pop button{display:inline-flex;align-items:center}
 .pop a.pl{display:inline-flex;align-items:center;border:1px solid #9ab;background:#fff;color:#0b5f7d;border-radius:8px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600;text-decoration:none}
 .pop button{border:1px solid #9ab;background:#fff;color:#123;border-radius:8px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600}
 
@@ -306,7 +307,7 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
         <p>날씨 자료는 무료로 받지만 최근 24시간에 10,000회, 1분에 600회까지만 받을 수 있습니다. 그래서 보고 있는 해역의 포인트만 받고, 다른 해역은 대표 지점 몇 곳만 받아 평균 파고를 냅니다. 다른 해역은 위의 해역 칸을 누르면 그때 받아옵니다. 가까이 붙어 있는 포인트는 한 번만 받아 함께 씁니다.</p>
         <p>남은 횟수는 이 휴대폰에서 쓴 양을 센 추정값입니다. 실제 한도는 인터넷 주소(IP) 기준이라, 같은 와이파이를 여럿이 쓰면 더 빨리 줄 수 있습니다. 요금은 어떤 경우에도 나오지 않습니다.</p>
         <h2>낚시점·미끼</h2>
-        <p>지도의 “낚시점”을 누르면 공개 지도(오픈스트리트맵)에 등록된 낚시점과 미끼 자판기를 표시하고, 영업시간이 등록된 곳은 지금 여는지도 알려 줍니다. 등록이 안 된 가게가 많고 영업시간은 실제와 다를 수 있으니, 급할 때는 함께 뜨는 카카오맵·네이버 지도 버튼으로 실시간 영업 여부와 전화번호를 확인하세요.</p>
+        <p>지도의 “낚시점”을 누르면 그 자리 주변(최대 20km)의 낚시용품점을 카카오맵에서 바로 찾아 표시합니다. 가게를 누르면 주소와 전화번호, 내비 길안내 버튼이 나옵니다. 영업시간은 카카오가 따로 내주지 않아 “영업시간·상세 보기”로 그 가게의 카카오맵 화면을 열어 확인합니다. 결과는 저장하지 않고 누를 때마다 새로 찾습니다. 카카오 조회가 안 될 때만 공개 지도(오픈스트리트맵) 자료로 대신 보여 줍니다.</p>
         <h2>출조 전 꼭 확인</h2>
         <ul>
           <li><a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>에서 풍랑·강풍 특보</li>
@@ -1486,12 +1487,79 @@ function shopKind(t){
   if(t.shop==='fishing') return '낚시점';
   return '낚시 관련 가게';
 }
+/* 카카오맵 장소 검색: 결과는 저장하지 않고 누를 때마다 새로 조회 */
+var KAKAO_KEY='2cc88daba4a267eff56ea8df96bf51eb', kakaoReady=null;
+function loadKakao(){
+  if(kakaoReady) return kakaoReady;
+  kakaoReady=new Promise(function(res,rej){
+    var sc=document.createElement('script'),tm=setTimeout(function(){rej(new Error('kakao timeout'));},10000);
+    sc.src='https://dapi.kakao.com/v2/maps/sdk.js?appkey='+KAKAO_KEY+'&libraries=services&autoload=false'; sc.async=true;
+    sc.onload=function(){try{window.kakao.maps.load(function(){clearTimeout(tm);res(window.kakao);});}catch(e){clearTimeout(tm);rej(e);}};
+    sc.onerror=function(){clearTimeout(tm);rej(new Error('kakao sdk'));};
+    document.head.appendChild(sc);
+  });
+  kakaoReady.catch(function(){kakaoReady=null;});
+  return kakaoReady;
+}
+function kakaoShops(lat,lon,radius){
+  return loadKakao().then(function(kakao){return new Promise(function(res,rej){
+    var ps=new kakao.maps.services.Places(),out=[],S=kakao.maps.services.Status,tm=setTimeout(function(){rej(new Error('kakao search timeout'));},12000);
+    ps.keywordSearch('낚시용품',function(data,status,pg){
+      if(status===S.OK){out=out.concat(data||[]);if(pg&&pg.hasNextPage&&pg.current<3){pg.nextPage();return;}clearTimeout(tm);res(out);}
+      else if(status===S.ZERO_RESULT){clearTimeout(tm);res(out);}
+      else{clearTimeout(tm);rej(new Error('kakao '+status));}
+    },{location:new kakao.maps.LatLng(lat,lon),radius:radius,sort:kakao.maps.services.SortBy.DISTANCE});
+  });});
+}
+function showKakaoShops(list,ctr){
+  shopLayer=L.layerGroup().addTo(map);
+  var n=0;
+  list.forEach(function(x){
+    var lat=parseFloat(x.y),lon=parseFloat(x.x); if(!isFinite(lat)||!isFinite(lon)) return;
+    var nm=String(x.place_name||'낚시점').slice(0,40),cat=String(x.category_name||'').split('>').pop().trim().slice(0,20);
+    if(/낚시터|유료낚시|낚시카페|낚시공원|좌대/.test(cat)) return;
+    n++;
+    var mk=L.marker([lat,lon],{title:nm,zIndexOffset:800,icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,18],html:'<div class="shop">낚</div>'})});
+    mk.on('click',function(){
+      var d=document.createElement('div'); d.className='pop';
+      var h=document.createElement('b'); h.textContent=nm; d.appendChild(h);
+      var from=state.me||ctr,k=document.createElement('div');
+      k.textContent=(cat||'낚시점')+' · '+(state.me?'내 위치':'찾은 자리')+'에서 '+distKm(from.lat,from.lon,lat,lon).toFixed(1)+'km'; d.appendChild(k);
+      var adr=String(x.road_address_name||x.address_name||'').slice(0,80),ad=document.createElement('div'); ad.className='pst'; ad.textContent=adr?'주소: '+adr:'주소 정보 없음'; d.appendChild(ad);
+      var row=document.createElement('div'); row.className='pbtns';
+      var ph=String(x.phone||'').replace(/[^0-9+\-() ]/g,'').slice(0,24);
+      if(ph){var pa=document.createElement('a');pa.className='pl';pa.href='tel:'+ph.replace(/[^0-9+]/g,'');pa.textContent='전화 '+ph;row.appendChild(pa);}
+      if(adr){var cb=document.createElement('button');cb.type='button';cb.textContent='주소 복사';cb.onclick=function(){copyText(adr,cb);};row.appendChild(cb);}
+      var pu=String(x.place_url||'').replace(/^http:/,'https:');
+      if(/^https:\/\/place\.map\.kakao\.com\/\d+$/.test(pu)){var a0=document.createElement('a');a0.className='pl';a0.target='_blank';a0.rel='noopener';a0.href=pu;a0.textContent='영업시간·상세 보기';row.appendChild(a0);}
+      d.appendChild(row);
+      var bt=document.createElement('div'); bt.className='pbtns';
+      navLinks(lat,lon,nm).forEach(function(v){var a=document.createElement('a');a.className='pl';if(/^https:/.test(v[1])){a.target='_blank';a.rel='noopener';}a.href=v[1];a.textContent=v[0];bt.appendChild(a);});
+      d.appendChild(bt);
+      L.popup({maxWidth:290}).setLatLng([lat,lon]).setContent(d).openOn(map);
+    });
+    mk.addTo(shopLayer);
+  });
+  return n;
+}
 function loadShops(near){
   if(!map) return;
   if(shopLayer&&!near){clearShops();$('mapHint').textContent='';return;}
   if(shopLayer) clearShops();
   if(map.getZoom()<10){$('mapHint').textContent='지도를 시·군 크기까지 확대한 뒤 “낚시점”을 눌러 주세요.';return;}
   var b=map.getBounds(),ctr=near||{lat:(b.getSouth()+b.getNorth())/2,lon:(b.getWest()+b.getEast())/2,name:''};
+  var radius=Math.round(Math.max(2000,Math.min(20000,distKm(ctr.lat,ctr.lon,b.getNorth(),b.getEast())*1000)));
+  $('mapHint').textContent='카카오맵에서 낚시점을 찾는 중입니다.'; $('btnShop').disabled=true;
+  kakaoShops(ctr.lat,ctr.lon,radius).then(function(list){
+    $('btnShop').disabled=false;
+    var n=showKakaoShops(list,ctr);
+    if(!n){clearShops();$('mapHint').textContent='';openShopModal(ctr.lat,ctr.lon,ctr.name,'이 근처 '+(radius/1000).toFixed(0)+'km 안에는 카카오맵에 등록된 낚시점이 없습니다. 지도를 옮기거나 아래 지도 앱에서 찾아보세요.');return;}
+    $('btnShop').textContent='낚시점 지우기'; $('btnShop').classList.add('on');
+    $('mapHint').textContent='낚시점 '+n+'곳(카카오맵 기준, 반경 '+(radius/1000).toFixed(0)+'km). 가게를 누르면 주소·전화가 나오고, 영업시간은 “영업시간·상세 보기”로 확인합니다.';
+  },function(){ $('btnShop').disabled=false; loadShopsOsm(ctr); });
+}
+function loadShopsOsm(ctr){ /* 카카오 조회가 안 될 때 쓰는 예비: 공개 지도 자료 */
+  var b=map.getBounds();
   var bb='('+b.getSouth().toFixed(4)+','+b.getWest().toFixed(4)+','+b.getNorth().toFixed(4)+','+b.getEast().toFixed(4)+')';
   var q='[out:json][timeout:25];(nwr["shop"="fishing"]'+bb+';nwr["shop"]["name"~"낚시|피싱|루어"]'+bb+';nwr["amenity"="vending_machine"]["vending"~"bait|fishing"]'+bb+';nwr["name"~"낚시"]["shop"!~"."]["leisure"!~"."]["tourism"!~"."]'+bb+';);out tags center 150;';
   $('mapHint').textContent='낚시점을 찾는 중입니다.'; $('btnShop').disabled=true;
@@ -1532,7 +1600,7 @@ function loadShops(near){
       return;
     }
     $('btnShop').textContent='낚시점 지우기'; $('btnShop').classList.add('on');
-    $('mapHint').textContent='낚시점 '+n+'곳(영업 중 확인 '+opn+'곳). 초록은 영업 중, 회색은 영업시간 아님, 보라는 시간 정보 없음.';
+    $('mapHint').textContent='공개 지도 기준 낚시점 '+n+'곳(영업 중 확인 '+opn+'곳). 초록은 영업 중, 회색은 영업시간 아님, 보라는 시간 정보 없음.';
   }).catch(function(){
     $('mapHint').textContent='';
     openShopModal(ctr.lat,ctr.lon,ctr.name,'낚시점 자료를 불러오지 못했습니다. 아래 지도 앱에서 찾아보세요.');
