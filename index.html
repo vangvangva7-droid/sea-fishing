@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-LHlgCmEstGwyF85MqL7RylUyyxIIjrGEigVsuoCh1hk=' 'sha256-+NgR4FfFIsq47uD5rR+Fmowi/hV4+yGm1PMjmQAhGLI='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5f7d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="바다낚시">
+<title>바다낚시 실황</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous">
+<style>
+/* 배치: 휴대폰 앱 화면. 위에 제목줄과 해역 4칸, 가운데 화면(지도·목록·안내·상세 중 하나), 아래 탭 3개. 넓은 화면에서는 지도와 목록을 나란히 둠. */
+:root{
+  --bg:#edf1f2; --surface:#ffffff; --sunk:#f3f6f7; --ink:#10293a; --muted:#566b79; --line:#d3dde2;
+  --bar:#0b5f7d; --accent:#0b6e8f; --accent-ink:#ffffff;
+  --good:#12805a; --ok:#2a78bd; --warn:#b96f00; --bad:#c2352b; --none:#8a9aa5;
+  --font:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  --num:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0b1820; --surface:#13252e; --sunk:#0f1f27; --ink:#e3edf1; --muted:#93a9b5; --line:#25404c;
+    --bar:#0a3a4d; --accent:#53b9d8; --accent-ink:#06222c;
+    --good:#3fc392; --ok:#6aaeea; --warn:#f0aa3d; --bad:#f2695d; --none:#6f8591;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);word-break:keep-all;-webkit-text-size-adjust:100%;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.lv0{--c:var(--good)} .lv1{--c:var(--ok)} .lv2{--c:var(--warn)} .lv3{--c:var(--bad)} .lv-1{--c:var(--none)}
+
+.app{height:100%;display:flex;flex-direction:column}
+.bar{background:var(--bar);color:#fff;padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(14px + env(safe-area-inset-left));display:flex;gap:10px;align-items:center;justify-content:space-between}
+.bar h1{font-size:18px;line-height:1.25;margin:0;font-weight:700}
+.bar .stamp{font-size:12.5px;opacity:.88;line-height:1.3}
+.bar button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:10px;min-height:42px;padding:0 14px;font-weight:600;white-space:nowrap}
+.bar button[disabled]{opacity:.6}
+
+.banner{display:none;padding:8px 12px;background:var(--surface);border-bottom:2px solid var(--bad);font-size:14px;gap:10px;align-items:center;justify-content:space-between}
+.banner.show{display:flex}
+
+.seas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+.sea{border:1px solid var(--line);border-top:4px solid var(--c);border-radius:9px;background:var(--sunk);padding:4px 4px 5px;text-align:center;min-width:0}
+.sea.on{outline:2px solid var(--accent)}
+.sea .nm{font-size:13px;font-weight:700;display:block}
+.sea .big{font:700 20px/1.15 var(--num);display:block}
+.sea .big small{font-size:12px;font-weight:500;color:var(--muted)}
+.sea .tag{font-size:11.5px;color:var(--muted);display:block;min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.views{flex:1;min-height:0;position:relative}
+.view{display:none;position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--bg)}
+.app[data-view=map] #vMap,.app[data-view=list] #vList,.app[data-view=info] #vInfo,.app[data-view=log] #vLog,.app[data-view=detail] #vDetail{display:block}
+#vMap{overflow:hidden}
+#map{position:absolute;inset:0;background:var(--sunk)}
+.nomap{padding:22px;color:var(--muted)}
+.fabs{position:absolute;right:10px;top:10px;z-index:900;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.fab{border:1px solid var(--line);background:var(--surface);border-radius:12px;min-height:44px;padding:0 13px;font-size:14px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.22)}
+.fab.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.fab[disabled]{opacity:.6}
+.maphint{position:absolute;left:10px;top:10px;right:130px;z-index:900;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:13.5px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.maphint:empty{display:none}
+.peek{position:absolute;left:10px;right:10px;bottom:10px;z-index:950;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.3);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;text-align:left;width:auto}
+.peek .t{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peek .m{font-size:13.5px;color:var(--muted)}
+.peek .go{grid-row:1 / span 2;grid-column:2;font-weight:700;color:var(--accent);white-space:nowrap}
+
+.filters{padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--sunk);border-radius:999px;padding:6px 13px;font-size:14px;min-height:38px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.frow{display:flex;gap:8px}
+.frow input,.frow select{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 10px;min-height:44px}
+.count{font-size:13px;color:var(--muted)}
+.list{list-style:none;margin:0;padding:0;background:var(--surface)}
+.row{display:grid;grid-template-columns:6px minmax(0,1fr) auto;gap:0 10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:0;min-height:64px}
+.row:active{background:var(--sunk)}
+.row .st{background:var(--c);align-self:stretch}
+.row .mid{padding:10px 0;min-width:0;display:block}
+.row .t{font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .m{font-size:13px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rt{padding:10px 12px 10px 0;text-align:right;white-space:nowrap}
+.row .rt .w{font:700 17px var(--num);display:block}
+.row .rt .w small{font-weight:500;color:var(--muted);font-size:12px}
+.pill{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700;color:#fff;background:var(--c)}
+@media (prefers-color-scheme:dark){.pill{color:#06222c}}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:11.5px;font-weight:500;color:var(--muted);margin-left:5px;vertical-align:1px}
+.empty{padding:26px 16px;color:var(--muted)}
+
+.detail{background:var(--surface)}
+.dhead{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;min-height:42px;padding:0 13px;font-size:14.5px;font-weight:600}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.sm{min-height:38px;font-size:14px}
+.btn.on{border-color:var(--warn);color:var(--warn)}
+.dbody{padding:12px 14px calc(22px + env(safe-area-inset-bottom));max-width:720px}
+.dbody h2{font-size:22px;line-height:1.25;margin:0 0 6px;text-wrap:balance}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.tagc{border:1px solid var(--line);border-radius:6px;padding:1px 8px;font-size:13px;background:var(--sunk)}
+.verdict{border:1px solid var(--line);border-left:6px solid var(--c);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.verdict .h{display:flex;gap:8px;align-items:center;font-weight:700}
+.verdict ul{margin:6px 0 0;padding-left:19px;font-size:14.5px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cell{background:var(--sunk);border-radius:10px;padding:9px 10px;min-width:0}
+.cell .k{font-size:13px;color:var(--muted)}
+.cell .v{font:700 23px/1.2 var(--num)}
+.cell .v small{font-size:13px;font-weight:500;color:var(--muted)}
+.cell .s{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.sec{margin-top:18px}
+.sec h3{font-size:16px;margin:0 0 7px;font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sec h3 small{font-weight:400;color:var(--muted);font-size:12.5px;text-align:right}
+.trow{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14.5px}
+.trow .n{font-weight:700}
+.trow .d{color:var(--muted)}
+.tide{display:flex;flex-wrap:wrap;gap:6px}
+.tb{background:var(--sunk);border-radius:8px;padding:6px 10px;font-size:14.5px}
+.tb b{font-family:var(--num)}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:1px;height:18px;border-radius:5px;overflow:hidden;background:var(--line)}
+.strip i{background:var(--c)}
+.stripx{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:2px}
+.chart{width:100%;height:auto;display:block;margin-top:8px}
+.chart text{fill:var(--muted);font-size:14px;font-family:var(--num)}
+.fish{display:flex;flex-wrap:wrap;gap:6px}
+.fishc{border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:14.5px}
+.fishc.peak{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+.fishc small{color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{color:var(--accent);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:14.5px;text-decoration:none;font-weight:600}
+.note{font-size:13.5px;color:var(--muted);margin:7px 0 0}
+.osmres{font-size:14.5px;margin-top:7px}
+
+.info{padding:14px 16px calc(24px + env(safe-area-inset-bottom));max-width:68ch;background:var(--surface);min-height:100%}
+.info h2{font-size:17px;margin:18px 0 6px}
+.info h2:first-child{margin-top:0}
+.info p,.info li{font-size:14.5px;color:var(--muted);margin:0 0 7px}
+.info ol,.info ul{margin:0;padding-left:20px}
+.info a{color:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14.5px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:13px;height:13px;border-radius:50%;background:var(--c);display:inline-block}
+
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border:0;background:none;min-height:56px;padding:7px 0 6px;font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tabs button.on{color:var(--accent);font-weight:700}
+.tabs svg{width:24px;height:24px}
+
+.mk{position:relative;width:30px;height:30px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;margin:3px;
+  --good:#12805a;--ok:#2a78bd;--warn:#b96f00;--bad:#c2352b;--none:#8a9aa5}
+.mk b{font:700 11px/1 var(--num);color:#fff}
+.mk.lv2{border-radius:9px}
+.mk.lv3{border-radius:3px}
+.mk.cu{border-style:dashed}
+.mk.hc::after{content:'';position:absolute;right:-5px;top:-5px;width:12px;height:12px;border-radius:50%;background:#ffd23f;border:2px solid #10293a}
+.zl .mk.hc::after{width:8px;height:8px;right:-4px;top:-4px;border-width:1.5px}
+.mk.on{outline:3px solid #10293a;outline-offset:1px}
+.zl .mk{width:16px;height:16px;margin:10px;border-width:1.5px}
+.zl .mk b{display:none}
+.me{width:18px;height:18px;margin:9px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.leaflet-container{font-family:var(--font)}
+.pop b{font-size:15px}
+.pop .pbtns{margin-top:8px}
+.pop button{border:1px solid #9ab;background:#fff;color:#123;border-radius:8px;min-height:40px;padding:0 12px;font-size:14px;font-weight:600}
+
+.modal{position:fixed;inset:0;background:rgba(5,15,22,.6);display:none;align-items:flex-end;justify-content:center;z-index:2000}
+.modal.show{display:flex}
+.sheet{background:var(--surface);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));width:min(520px,100%);max-height:92%;overflow:auto}
+.sheet h2{font-size:18px;margin:0 0 12px}
+.fld{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;font-size:14.5px}
+.fld>input,.fld>select,.fld>textarea{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:0 10px;min-height:46px;width:100%;min-width:0}
+.fld>textarea{padding:8px 10px;font:inherit;color:inherit;resize:vertical}
+.frow2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.btn.big{min-height:52px;font-size:16px}
+label.btn{display:inline-flex;align-items:center;cursor:pointer}
+.clog,.info .clog{list-style:none;margin:10px 0 0;padding:0}
+.clog li{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--surface)}
+.cl1{display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:var(--ink);font-size:15px}
+.clt{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.cl2{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.cl3{display:flex;gap:6px;justify-content:flex-end;margin-top:6px}
+.nearbox{border:1px solid var(--accent);border-radius:10px;padding:9px 11px;margin-bottom:12px;font-size:14.5px;display:flex;flex-direction:column;gap:7px;align-items:flex-start}
+.cks{display:flex;flex-wrap:wrap;gap:8px 16px}
+.cks label{display:inline-flex;gap:6px;align-items:center;min-height:36px}
+.cks input{width:20px;height:20px}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+
+@media (min-width:900px){
+  .views{display:grid;grid-template-columns:minmax(0,1fr) 440px}
+  .view{position:relative;inset:auto;height:100%;min-height:0;border-left:1px solid var(--line)}
+  #vMap{display:block!important;grid-column:1;grid-row:1;border-left:0}
+  #vList,#vInfo,#vLog,#vDetail{grid-column:2;grid-row:1}
+  .app[data-view=map] #vList{display:block}
+  .seas{grid-template-columns:repeat(4,minmax(0,220px))}
+  .modal{align-items:center}
+  .sheet{border-radius:16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app" data-view="map">
+  <header class="bar">
+    <div>
+      <h1>바다낚시 실황</h1>
+      <div class="stamp" id="stamp">파도·바람·물때를 불러오는 중입니다.</div>
+    </div>
+    <button id="btnRefresh" type="button">갱신</button>
+  </header>
+
+  <div class="banner" id="banner" role="alert">
+    <span id="bannerMsg"></span>
+    <button class="btn sm" id="btnRetry" type="button">다시 시도</button>
+  </div>
+
+  <section class="seas" id="seas" aria-label="해역별 평균 파고"></section>
+
+  <div class="views">
+    <section class="view" id="vMap" aria-label="지도">
+      <div id="map"></div>
+      <div class="maphint" id="mapHint" role="status"></div>
+      <div class="fabs">
+        <button class="fab" id="btnLoc" type="button">내 위치</button>
+        <button class="fab" id="btnSat" type="button">위성 사진</button>
+        <button class="fab" id="btnOsm" type="button">지형 표시</button>
+        <button class="fab" id="btnAdd" type="button">포인트 추가</button>
+      </div>
+      <button class="peek" id="peek" type="button" hidden></button>
+    </section>
+
+    <section class="view" id="vList" aria-label="포인트 목록">
+      <div class="filters">
+        <div class="chips" id="seaChips" role="group" aria-label="해역"></div>
+        <div class="chips" id="terrChips" role="group" aria-label="지형"></div>
+        <div class="frow">
+          <input id="q" type="text" placeholder="이름 검색 (예: 묵호)" autocomplete="off" enterkeyhint="search">
+          <select id="sort" aria-label="정렬">
+            <option value="grade">상태 좋은 순</option>
+            <option value="near">가까운 순</option>
+            <option value="calm">파도 낮은 순</option>
+            <option value="rough">파도 높은 순</option>
+            <option value="north">북쪽부터</option>
+            <option value="name">이름순</option>
+          </select>
+        </div>
+        <div class="count" id="count"></div>
+      </div>
+      <ul class="list" id="list"></ul>
+    </section>
+
+    <section class="view" id="vInfo" aria-label="안내">
+      <div class="info">
+        <h2>등급 보는 법</h2>
+        <div class="legend">
+          <span class="lv0"><i class="dot"></i>좋음</span>
+          <span class="lv1"><i class="dot"></i>보통</span>
+          <span class="lv2"><i class="dot" style="border-radius:4px"></i>주의</span>
+          <span class="lv3"><i class="dot" style="border-radius:1px"></i>위험</span>
+          <span><i class="dot" style="background:#ffd23f;border:2px solid #10293a"></i>내 조과 기록이 있는 곳</span>
+        </div>
+        <p style="margin-top:8px">지도 표식 안의 숫자는 앞바다 파고(m)입니다. 등급은 지형별 체감 파고, 너울, 바람, 비를 합쳐 매깁니다. 방파제 1.0m, 갯바위 0.8m, 모래사장 1.2m, 내항 1.5m부터 주의입니다.</p>
+        <p>지도의 “위성 사진”을 누르면 실제 항공·위성 사진으로 바뀌어 방파제, 갯바위, 모래사장 모양을 직접 볼 수 있습니다.</p>
+        <h2>홈 화면에 앱으로 넣기</h2>
+        <ul>
+          <li>안드로이드 크롬: 오른쪽 위 메뉴 → 홈 화면에 추가</li>
+          <li>아이폰 사파리: 공유 버튼 → 홈 화면에 추가</li>
+        </ul>
+        <h2>출조 전 꼭 확인</h2>
+        <ul>
+          <li><a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>에서 풍랑·강풍 특보</li>
+          <li><a href="https://www.khoa.go.kr/" target="_blank" rel="noopener">국립해양조사원</a>에서 정확한 만조·간조 시각</li>
+          <li>낚시금지구역, 금어기, 금지체장</li>
+        </ul>
+        <h2>자료와 한계</h2>
+        <p>파고·너울·수온·조위는 Open-Meteo 해양 예보, 바람·날씨는 Open-Meteo 기상 예보의 현재 시각 값입니다(<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>, CC BY 4.0). 부이 실측값이 아닌 수치모델 값이고, 포인트 바로 앞이 아닌 가까운 앞바다 격자의 값입니다.</p>
+        <p>만조·간조 시각은 모델 조위에서 계산한 추정이라 수십 분 차이가 날 수 있습니다. 상태 등급과 체감 파고는 이 앱의 자체 기준이며 안전을 보장하지 않습니다.</p>
+        <p>예상 어종은 해역·지형·시기 기준의 일반적인 대상어이고 실제 조황이 아닙니다. 포인트 위치는 항·해변 단위의 근사 좌표입니다. 지도 © OpenStreetMap contributors, © CARTO. 위성 사진 출처: Esri, Vantor, Earthstar Geographics.</p>
+        <p>내 포인트, 조과 기록, 즐겨찾기는 이 휴대폰에만 저장되고 다른 사람에게 보이지 않습니다. 휴대폰 위치는 거리 계산과 내 포인트 저장에만 쓰고 어디에도 보내지 않습니다. 백업은 “기록” 탭에서 할 수 있습니다.</p>
+      </div>
+    </section>
+
+    <section class="view" id="vLog" aria-label="내 조과 기록"><div class="info" id="logBody"></div></section>
+
+    <section class="view detail" id="vDetail" aria-label="포인트 상세"></section>
+  </div>
+
+  <nav class="tabs" id="tabs" aria-label="화면 전환">
+    <button type="button" data-view="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>지도</button>
+    <button type="button" data-view="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>목록</button>
+    <button type="button" data-view="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M10 8h5M10 12h5"/></svg>기록</button>
+    <button type="button" data-view="info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>안내</button>
+  </nav>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <form class="sheet" id="addForm">
+    <h2 id="mTitle">내 포인트 추가</h2>
+    <div class="fld"><label for="fName">이름</label><input id="fName" type="text" maxlength="30" required placeholder="예: ○○항 빨간등대"></div>
+    <div class="fld"><span>위치 <small id="fAcc" style="color:var(--muted)"></small></span><span class="num" id="fPos"></span>
+      <button class="btn sm" type="button" id="fRegps" style="align-self:flex-start">현재 위치로 다시 잡기</button></div>
+    <div class="nearbox" id="fNearBox" hidden><span id="fNear"></span><button class="btn sm" type="button" id="fNearBtn">새로 만들지 않고 이 포인트에 조과 기록</button></div>
+    <div class="fld"><span>지형 <small id="fDetect" style="color:var(--muted)"></small></span><div class="cks" id="fTerr"></div></div>
+    <div class="fld"><label for="fSea">해역</label><select id="fSea"></select></div>
+    <div class="fld"><label for="fFace">바다를 바라보는 방향</label><select id="fFace"></select></div>
+    <div class="acts">
+      <button class="btn" type="button" id="fCancel">취소</button>
+      <button class="btn pri" type="submit">저장</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal" id="choice" role="dialog" aria-modal="true" aria-labelledby="chTitle">
+  <div class="sheet">
+    <h2 id="chTitle">내 포인트 추가</h2>
+    <div class="stack">
+      <button class="btn pri big" type="button" id="chGps">지금 내 위치로 추가</button>
+      <button class="btn big" type="button" id="chMap">지도에서 위치 고르기</button>
+      <button class="btn big" type="button" id="chCancel">취소</button>
+    </div>
+    <p class="note" id="chMsg" role="status"></p>
+  </div>
+</div>
+
+<div class="modal" id="catchModal" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <form class="sheet" id="catchForm">
+    <h2 id="cTitle">조과 기록</h2>
+    <p class="note" id="cWhere" style="margin:-6px 0 12px"></p>
+    <div class="fld"><label for="cSp">어종</label><input id="cSp" type="text" maxlength="20" required list="spList" placeholder="예: 가자미" autocomplete="off"><datalist id="spList"></datalist></div>
+    <div class="frow2">
+      <div class="fld"><label for="cN">마릿수</label><input id="cN" type="number" inputmode="numeric" min="1" max="999" value="1" required></div>
+      <div class="fld"><label for="cCm">가장 큰 것 (cm)</label><input id="cCm" type="number" inputmode="decimal" min="1" max="300" step="0.5" placeholder="선택"></div>
+    </div>
+    <div class="fld"><label for="cHow">채비·미끼</label><input id="cHow" type="text" maxlength="40" placeholder="선택 (예: 원투, 청갯지렁이)" autocomplete="off"></div>
+    <div class="fld"><label for="cWhen">잡은 때</label><input id="cWhen" type="datetime-local" required></div>
+    <div class="fld"><label for="cMemo">메모</label><input id="cMemo" type="text" maxlength="80" placeholder="선택" autocomplete="off"></div>
+    <div class="acts">
+      <button class="btn" type="button" id="cCancel">취소</button>
+      <button class="btn pri" type="submit">저장</button>
+    </div>
+  </form>
+</div>
+
+<script id="core">
+/* ===== 계산 로직 (화면과 분리) ===== */
+var SEAS={E:{name:'동해',tide:8},S:{name:'남해',tide:8},W:{name:'서해',tide:7},J:{name:'제주',tide:8}};
+var TERR={b:{name:'방파제',d:'테트라포드·외항'},p:{name:'항구 내항',d:'방파제 안쪽'},s:{name:'모래사장',d:'해변 원투'},r:{name:'갯바위',d:'자연 암반'},j:{name:'선착장·방조제',d:'석축·슬로프'},f:{name:'갯벌',d:'얕은 펄'}};
+/* 지형별 [주의, 위험] 체감 파고 기준(m) */
+var TH={b:[1.0,1.5],r:[0.8,1.3],s:[1.2,2.0],p:[1.5,2.5],j:[1.0,1.7],f:[1.0,1.7]};
+var LV=['좋음','보통','주의','위험'];
+var DIR8=['북','북동','동','남동','남','남서','서','북서'];
+
+/* 이름|위도|경도|해역|지형|바다 방향(도)|온라인 공유 포인트 여부 */
+var RAW=[
+'고성 대진항|38.497|128.426|E|bp|90|0','고성 거진항|38.447|128.459|E|bp|90|0','고성 공현진항|38.357|128.512|E|bp|90|0',
+'고성 아야진항|38.270|128.557|E|bpr|90|1','고성 봉포항·봉포해변|38.250|128.568|E|bsr|90|1','속초 장사항|38.226|128.590|E|bp|90|0',
+'속초 동명항·영금정|38.213|128.601|E|bpr|90|0','속초해변|38.191|128.603|E|s|90|0','속초 대포항|38.174|128.607|E|bp|90|0',
+'양양 물치항|38.157|128.611|E|bp|90|0','양양 낙산해변·낙산항|38.118|128.633|E|sb|90|1','양양 수산항|38.082|128.668|E|bp|90|0',
+'양양 기사문항|38.007|128.733|E|bp|90|0','양양 남애항|37.944|128.789|E|bpr|90|1','강릉 주문진항|37.890|128.833|E|bp|90|0',
+'강릉 영진항|37.870|128.848|E|bps|90|0','강릉 사천진항|37.838|128.875|E|bpr|60|1','강릉 강릉항(안목)|37.772|128.951|E|bps|60|0',
+'강릉 안인항|37.735|128.990|E|bp|60|0','강릉 정동진해변|37.690|129.034|E|sr|60|0','강릉 심곡항|37.674|129.052|E|bpr|90|0',
+'강릉 금진항|37.655|129.049|E|bp|90|0','동해 망상해변|37.592|129.093|E|s|60|0','동해 대진항|37.580|129.116|E|bp|60|1',
+'동해 어달항|37.565|129.122|E|bpr|60|1','동해 묵호항|37.549|129.117|E|bp|90|0','동해 한섬방파제|37.513|129.124|E|br|90|1',
+'동해 추암해변|37.478|129.160|E|sr|90|0','삼척 삼척항|37.437|129.190|E|bp|90|0','삼척 맹방해변|37.398|129.226|E|s|60|0',
+'삼척 덕산항·덕봉산|37.378|129.254|E|bsr|60|1','삼척 초곡항|37.322|129.290|E|bpr|90|1','삼척 장호항|37.286|129.318|E|bpr|90|1',
+'삼척 임원항|37.228|129.345|E|bp|90|0','울진 나곡바다낚시공원|37.125|129.372|E|rj|90|1','울진 죽변항|37.058|129.424|E|bps|60|1',
+'울진 구산항|36.756|129.472|E|bps|90|0','울진 후포항|36.678|129.455|E|bp|90|0','영덕 고래불해변|36.596|129.413|E|s|90|0',
+'영덕 축산항|36.508|129.448|E|bpr|90|0','영덕 강구항|36.360|129.388|E|bp|90|0','포항 월포해변|36.207|129.371|E|s|90|0',
+'포항 영일대·영일만|36.056|129.378|E|sj|45|0','포항 호미곶(대보항)|36.077|129.567|E|bpr|45|0','포항 구룡포항|35.990|129.557|E|bp|90|0',
+'포항 장길리 낚시공원|35.933|129.535|E|rj|90|1','포항 양포항|35.880|129.523|E|bp|90|0','경주 감포항|35.807|129.505|E|bp|90|0',
+'경주 읍천항|35.693|129.477|E|bpr|90|0','울산 정자항|35.617|129.449|E|bp|90|0','울산 방어진·슬도|35.485|129.435|E|bpr|135|0',
+'울산 진하해변·간절곶|35.384|129.345|E|sr|120|0','부산 기장 대변항|35.223|129.229|E|bp|120|0','부산 청사포|35.160|129.192|E|bpr|135|0',
+'울릉 저동항|37.497|130.912|E|bp|90|0',
+'부산 오륙도·이기대|35.100|129.123|S|r|135|0','부산 영도 태종대|35.058|129.080|S|r|180|0','부산 송도 암남공원|35.063|129.020|S|rj|180|0',
+'부산 다대포|35.046|128.966|S|sr|180|0','부산 가덕도 대항항|35.012|128.829|S|bpr|180|0','창원 진해 명동방파제|35.097|128.722|S|bp|180|1',
+'창원 마산 원전항|35.058|128.585|S|bp|180|0','거제 장승포항|34.866|128.729|S|bp|90|0','거제 지세포항|34.832|128.704|S|bp|90|1',
+'거제 구조라항|34.807|128.690|S|bps|135|1','거제 도장포(해금강)|34.741|128.664|S|bpr|135|0','통영 도남항|34.827|128.438|S|bp|180|0',
+'통영 삼덕항|34.797|128.383|S|bp|270|1','통영 척포항|34.771|128.414|S|bpr|180|1','통영 욕지도|34.630|128.265|S|bpr|180|0',
+'사천 삼천포항|34.925|128.068|S|bp|180|0','남해 물건항|34.796|128.057|S|bps|90|0','남해 미조항|34.713|128.047|S|bpr|180|1',
+'남해 상주은모래해변|34.721|127.988|S|s|180|0','여수 오동도방파제|34.745|127.765|S|b|135|0','여수 국동항|34.728|127.722|S|bp|180|1',
+'여수 돌산 방죽포|34.636|127.787|S|sr|135|0','여수 돌산 임포(향일암)|34.593|127.803|S|bpr|180|0','여수 금오도|34.515|127.750|S|bpr|180|1',
+'여수 거문도|34.030|127.310|S|bpr|180|0','고흥 나로도항|34.461|127.453|S|bp|180|0','고흥 녹동항|34.523|127.137|S|bp|180|0',
+'완도 완도항|34.317|126.757|S|bp|180|0','완도 신지 명사십리|34.330|126.823|S|s|180|0','해남 땅끝항|34.297|126.530|S|bp|180|0',
+'진도 진도항(팽목)|34.370|126.133|W|bj|225|0','목포 북항|34.806|126.365|W|bpj|270|0','신안 압해도 송공항|34.846|126.228|W|bj|270|0',
+'영광 계마항|35.389|126.403|W|bp|270|0','부안 격포항|35.622|126.467|W|bpr|270|0','부안 변산해변|35.681|126.531|W|sf|270|0',
+'군산 새만금방조제(신시도)|35.812|126.467|W|j|270|0','군산 선유도|35.815|126.415|W|bps|270|0','군산 비응항|35.936|126.527|W|bp|270|0',
+'서천 마량포구|36.128|126.497|W|bp|270|0','서천 홍원항|36.156|126.500|W|bp|270|0','보령 무창포항|36.248|126.535|W|bps|270|0',
+'보령 대천항|36.330|126.508|W|bp|270|0','보령 오천항|36.438|126.520|W|pj|270|0','홍성 남당항|36.537|126.468|W|bpj|270|0',
+'태안 영목항|36.400|126.427|W|pj|180|1','태안 방포항·꽃지|36.497|126.335|W|bps|270|1','태안 백사장항|36.587|126.317|W|bpj|270|1',
+'태안 당암포구(천수만)|36.608|126.366|W|jf|90|1','서산 창리포구|36.622|126.400|W|jf|180|1','태안 마검포항|36.615|126.290|W|bps|270|0',
+'태안 신진도항·마도방파제|36.681|126.130|W|bpj|270|1','태안 만리포해변|36.787|126.142|W|s|270|0','태안 학암포|36.898|126.203|W|bs|315|0',
+'서산 삼길포항·대호방조제|37.003|126.453|W|bpj|0|1','당진 장고항|37.033|126.556|W|bp|0|0','화성 궁평항|37.116|126.676|W|bpj|270|0',
+'화성 전곡항|37.187|126.652|W|pj|270|0','안산 시화방조제·방아머리|37.290|126.580|W|j|270|1','인천 영흥도 진두항|37.255|126.497|W|bj|135|1',
+'인천 무의도 광명항|37.374|126.433|W|bj|180|1','인천 연안부두·남항|37.447|126.598|W|pj|225|0','인천 영종도 구읍뱃터|37.491|126.580|W|j|90|0',
+'인천 강화 외포항|37.701|126.373|W|pjf|270|0',
+'제주 추자도|33.960|126.297|J|bpr|0|0','제주항·탑동|33.520|126.527|J|bj|0|0','제주 화북포구|33.527|126.567|J|bp|0|1',
+'제주 이호테우|33.498|126.453|J|bs|0|1','제주 도두항|33.508|126.467|J|bp|0|1','제주 애월항|33.467|126.319|J|bp|315|1',
+'제주 한림항|33.416|126.262|J|bp|315|0','제주 두모포구|33.347|126.178|J|bp|270|1','제주 차귀도(자구내포구)|33.308|126.165|J|bpr|270|0',
+'서귀포 신도포구|33.278|126.172|J|bpr|270|1','서귀포 모슬포항|33.215|126.250|J|bp|180|0','서귀포 화순항|33.237|126.334|J|bps|180|0',
+'서귀포 대포포구|33.236|126.435|J|bpr|180|1','서귀포 강정포구|33.224|126.478|J|bp|180|1','서귀포 법환포구|33.236|126.515|J|bpr|180|1',
+'서귀포항·새섬|33.238|126.562|J|bpr|180|1','서귀포 위미항|33.272|126.662|J|bp|135|1','서귀포 남원포구|33.278|126.718|J|bp|135|1',
+'서귀포 표선|33.325|126.842|J|bs|135|0','서귀포 성산항|33.473|126.933|J|bp|90|0','제주 세화|33.525|126.858|J|bs|45|0',
+'제주 김녕항|33.558|126.738|J|bps|0|1','제주 함덕|33.543|126.670|J|sr|0|0'
+];
+function parsePoints(){
+  return RAW.map(function(s,i){var a=s.split('|');
+    return {id:'n:'+a[0],name:a[0],lat:+a[1],lon:+a[2],sea:a[3],terr:a[4].split(''),face:+a[5],web:a[6]==='1'};});
+}
+
+/* 어종표: 이름|해역|지형|제철 월|가능 월|낚시법 */
+var FISH_RAW=[
+'가자미|E|spj|3,4,5,6,11,12|1,2,7,8,9,10|원투','보리멸|E|s|6,7,8,9||원투','황어|E|sp|3,4,5|2,6|원투·루어',
+'노래미·쥐노래미|E|brj|1,2,3,4,5,10|6,7,8,9|구멍치기·찌낚시','우럭·개볼락|E|brj|4,5,6,10,11,12|1,2,3,7,8,9|구멍치기·루어',
+'볼락|E|brp|12,1,2,3,4|5,11|루어(밤)·민장대','감성돔|E|br|10,11,12,1|2,3,9|찌낚시','학꽁치|E|pb|12,1,2,3|4,11|찌낚시',
+'고등어·전갱이|E|pbj|8,9,10|7,11|카드채비','전어|E|p|9,10|8,11|카드채비','숭어|E|pbs|12,1,2,3|4,11|찌낚시',
+'망상어|E|pb|3,4,5|2,6|찌낚시','임연수어|E|br|3,4,5|2|찌낚시·카드채비','도루묵|E|pb|11,12||카드채비·통발',
+'무늬오징어|E|br|9,10|8,11|에깅','농어|E|srb|6,7,8,9,10|5,11|루어','벵에돔|E|rb|6,7,8,9|10|찌낚시',
+'성대·양태|E|s|6,7,8,9||원투','붕장어|E|bps|6,7,8,9,10||원투(밤)',
+'감성돔|S|brs|10,11,12,1,2,3|4,9|찌낚시·원투','볼락|S|brp|12,1,2,3,4|5,11|루어(밤)·민장대','전갱이·고등어|S|pbj|7,8,9,10,11|6,12|카드채비',
+'학꽁치|S|pb|11,12,1,2,3|4,10|찌낚시','무늬오징어|S|br|9,10,11|6,7,8,12|에깅','갑오징어|S|bjp|10,11,4,5|9,12,6|에깅',
+'호래기|S|pb|11,12,1,2|3,10|루어(밤)','갈치|S|pb|8,9,10,11|7,12|루어·찌낚시(밤)','벵에돔|S|rb|6,7,8,9,10|5,11|찌낚시',
+'참돔|S|r|5,6,7,8,9,10||찌낚시','문어|S|bjr|6,7,8,9|5,10|루어','보리멸|S|s|6,7,8,9||원투','도다리|S|spj|3,4,5|2,6|원투',
+'노래미·쥐노래미|S|brj|1,2,3,4,10|5,6,7,8,9|구멍치기·찌낚시','농어|S|rsb|5,6,7,8,9,10||루어','전어|S|p|9,10,11||카드채비',
+'붕장어|S|pbs|6,7,8,9,10||원투(밤)','숭어|S|p|12,1,2,3||찌낚시',
+'우럭|W|bjr|5,6,9,10,11|4,7,8,12|루어·찌낚시','노래미|W|bjr|4,5,6,9,10|3,7,8,11|찌낚시·구멍치기','광어|W|bjrs|5,6,7,9,10|8,11|루어',
+'주꾸미|W|jbp|9,10,11|3,4|에기','갑오징어|W|jbp|9,10,11|4,5|에깅','삼치|W|bj|9,10|8,11|루어','고등어|W|pbj|9,10|8,11|카드채비',
+'학꽁치|W|pb|9,10,11|4,5|찌낚시','숭어|W|pjfs|3,4,5,10,11|1,2,6,7,8,9,12|찌낚시','망둥어|W|fpjs|9,10,11|8,12|원투·민장대',
+'농어|W|bjrs|5,6,7,8,9,10|11|루어','붕장어|W|jbps|6,7,8,9,10||원투(밤)','보리멸|W|s|6,7,8||원투','도다리|W|sjp|3,4,5||원투',
+'전어|W|p|9,10||카드채비','감성돔|W|brj|5,6,9,10|7,8,11|찌낚시',
+'벵에돔|J|rb|6,7,8,9,10,11|12,1,2,3,4,5|찌낚시','긴꼬리벵에돔|J|r|6,7,11,12,1|2,8|찌낚시','무늬오징어|J|brp|8,9,10,11,12|5,6,7,1|에깅',
+'한치|J|bpr|6,7,8|5,9|에깅(밤)','전갱이·고등어|J|pb|6,7,8,9,10,11|12,1,2,3,4,5|카드채비·루어','독가시치|J|brp|6,7,8,9,10||찌낚시',
+'돌돔|J|r|6,7,8,9,10|5,11|원투·찌낚시','갈치|J|bp|7,8,9,10||루어·찌낚시(밤)','볼락·쏨뱅이|J|brp|11,12,1,2,3,4|5,6,7,8,9,10|루어(밤)',
+'학꽁치|J|pb|12,1,2,3||찌낚시','부시리·방어|J|r|10,11,12,1|2,9|루어','참돔|J|r|3,4,5,6,10,11,12||찌낚시',
+'농어·넙치농어|J|rs|11,12,1,2,3||루어','보리멸|J|s|6,7,8,9||원투','감성돔|J|rbp|12,1,2,3||찌낚시','숭어|J|p|11,12,1,2,3||찌낚시'
+];
+var FISH=FISH_RAW.map(function(s){var a=s.split('|');function m(x){return x?x.split(',').map(Number):[];}
+  return {n:a[0],sea:a[1],t:a[2].split(''),peak:m(a[3]),ok:m(a[4]),how:a[5]};});
+function speciesFor(pt,month){
+  var out=[];
+  FISH.forEach(function(f){
+    if(f.sea!==pt.sea) return;
+    if(!f.t.some(function(t){return pt.terr.indexOf(t)>=0;})) return;
+    var pk=f.peak.indexOf(month)>=0, ok=f.ok.indexOf(month)>=0;
+    if(pk||ok) out.push({n:f.n,how:f.how,peak:pk});
+  });
+  out.sort(function(a,b){return (b.peak?1:0)-(a.peak?1:0);});
+  return out;
+}
+
+/* 음력 날짜: Meeus 삭(새달) 계산 */
+function newMoonMs(k){
+  var T=k/1236.85,r=Math.PI/180;
+  var J=2451550.09766+29.530588861*k+0.00015437*T*T-0.00000015*T*T*T+0.00000000073*T*T*T*T;
+  var M=(2.5534+29.1053567*k-0.0000014*T*T-0.00000011*T*T*T)*r;
+  var Mp=(201.5643+385.81693528*k+0.0107582*T*T+0.00001238*T*T*T-0.000000058*T*T*T*T)*r;
+  var F=(160.7108+390.67050284*k-0.0016118*T*T-0.00000227*T*T*T+0.000000011*T*T*T*T)*r;
+  var Om=(124.7746-1.56375588*k+0.0020672*T*T+0.00000215*T*T*T)*r;
+  var E=1-0.002516*T-0.0000074*T*T,s=Math.sin;
+  J+=-0.4072*s(Mp)+0.17241*E*s(M)+0.01608*s(2*Mp)+0.01039*s(2*F)+0.00739*E*s(Mp-M)-0.00514*E*s(Mp+M)
+    +0.00208*E*E*s(2*M)-0.00111*s(Mp-2*F)-0.00057*s(Mp+2*F)+0.00056*E*s(2*Mp+M)-0.00042*s(3*Mp)
+    +0.00042*E*s(M+2*F)+0.00038*E*s(M-2*F)-0.00024*E*s(2*Mp-M)-0.00017*s(Om)-0.00007*s(Mp+2*M)
+    +0.00004*s(2*Mp-2*F)+0.00004*s(3*M)+0.00003*s(Mp+M-2*F)+0.00003*s(2*Mp+2*F)-0.00003*s(Mp+M+2*F)
+    +0.00003*s(Mp-M+2*F)-0.00002*s(Mp-M-2*F)-0.00002*s(3*Mp+M)+0.00002*s(4*Mp);
+  return (J-2440587.5)*86400000-70000; /* 역학시 → 세계시 보정 약 70초 */
+}
+var KST=9*3600000;
+function kstDayNo(ms){return Math.floor((ms+KST)/86400000);}
+function lunarDay(ms){
+  var k=Math.floor(((ms/86400000+2440587.5)-2451550.09766)/29.530588861)+1,today=kstDayNo(ms);
+  for(var i=0;i<4;i++){var d=kstDayNo(newMoonMs(k-i)); if(d<=today) return today-d+1;}
+  return 1;
+}
+var MUL7=['7물','8물','9물','10물','11물','12물','13물','조금','무시','1물','2물','3물','4물','5물','6물'];
+var MUL8=['8물','9물','10물','11물','12물','13물','14물','조금','1물','2물','3물','4물','5물','6물','7물'];
+function mulddae(ld,sea){
+  var i=(ld-1)%15,arr=SEAS[sea].tide===7?MUL7:MUL8;
+  var flow=(i<=3||i>=13)?'물살이 센 사리 무렵':(i>=6&&i<=9)?'물살이 약한 조금 무렵':'물살 중간';
+  return {name:arr[i],flow:flow,sys:SEAS[sea].tide+'물때식'};
+}
+
+function angDiff(a,b){var d=Math.abs(a-b)%360;return d>180?360-d:d;}
+function dir8(deg){return deg==null?'':DIR8[Math.round(((deg%360)+360)%360/45)%8];}
+function bearing(lat1,lon1,lat2,lon2){
+  var r=Math.PI/180,y=Math.sin((lon2-lon1)*r)*Math.cos(lat2*r),
+      x=Math.cos(lat1*r)*Math.sin(lat2*r)-Math.sin(lat1*r)*Math.cos(lat2*r)*Math.cos((lon2-lon1)*r);
+  return (Math.atan2(y,x)/r+360)%360;
+}
+function distKm(lat1,lon1,lat2,lon2){
+  var r=Math.PI/180,a=Math.sin((lat2-lat1)*r/2),b=Math.sin((lon2-lon1)*r/2);
+  return 12742*Math.asin(Math.sqrt(a*a+Math.cos(lat1*r)*Math.cos(lat2*r)*b*b));
+}
+function faceOf(pt){return pt.face!=null?pt.face:(pt.faceAuto!=null?pt.faceAuto:null);}
+/* 파도가 오는 방향과 포인트가 바라보는 방향의 관계 */
+function exposure(pt,fromDir){
+  var f=faceOf(pt);
+  if(f==null||fromDir==null) return {f:1,label:'방향 정보 없음'};
+  var d=angDiff(f,fromDir);
+  if(d<=60) return {f:1,label:'파도를 정면으로 받음'};
+  if(d<=110) return {f:0.75,label:'파도를 비스듬히 받음'};
+  return {f:0.45,label:'파도를 등지는 방향'};
+}
+function windSide(pt,fromDir){
+  var f=faceOf(pt);
+  if(f==null||fromDir==null) return '';
+  var d=angDiff(f,fromDir);
+  return d<=60?'맞바람':d>=120?'뒷바람':'옆바람';
+}
+/* 상태 등급: 0 좋음, 1 보통, 2 주의, 3 위험 */
+function assess(pt,c,t){
+  if(!c||(c.wave==null&&c.wind==null)) return null;
+  t=t||pt.terr[0];
+  var ex=exposure(pt,c.waveDir),th=TH[t]||TH.b,lv=0,why=[];
+  var eff=c.wave==null?null:c.wave*ex.f*(t==='p'?0.5:1);
+  if(eff!=null){
+    if(eff>=th[1]){lv=3;why.push('체감 파고 '+eff.toFixed(1)+'m, '+TERR[t].name+' 위험 기준('+th[1].toFixed(1)+'m) 이상');}
+    else if(eff>=th[0]){lv=2;why.push('체감 파고 '+eff.toFixed(1)+'m, '+TERR[t].name+' 주의 기준('+th[0].toFixed(1)+'m) 이상');}
+    else if(eff>=0.5){lv=1;why.push('체감 파고 '+eff.toFixed(1)+'m로 다소 출렁임');}
+    else why.push('체감 파고 '+eff.toFixed(1)+'m로 잔잔함');
+  } else why.push('이 위치는 파고 자료가 없어 바람만으로 판단함');
+  if((t==='b'||t==='r'||t==='j')&&c.swell!=null&&c.swellP!=null&&ex.f>=0.75){
+    if(c.swell>=1.5&&c.swellP>=10){lv=3;why.push('너울 '+c.swell.toFixed(1)+'m·주기 '+c.swellP.toFixed(0)+'초, 갑자기 덮치는 파도 위험');}
+    else if(c.swell>=0.8&&c.swellP>=9){lv=Math.max(lv,2);why.push('너울 '+c.swell.toFixed(1)+'m·주기 '+c.swellP.toFixed(0)+'초, 발판 낮은 자리 주의');}
+  }
+  if(c.wind!=null){
+    var g=c.gust==null?0:c.gust;
+    if(c.wind>=14||g>=20){lv=3;why.push('풍속 '+c.wind.toFixed(1)+'m/s, 풍랑특보 수준의 강풍');}
+    else if(c.wind>=9||g>=14){lv=Math.max(lv,2);why.push('풍속 '+c.wind.toFixed(1)+'m/s'+(g?' (순간 '+g.toFixed(0)+')':'')+', 채비 운용 어려움');}
+    else if(c.wind>=5){lv=Math.max(lv,1);why.push('풍속 '+c.wind.toFixed(1)+'m/s, 바람 다소 있음');}
+    else why.push('풍속 '+c.wind.toFixed(1)+'m/s로 약함');
+  }
+  if(c.precip!=null&&c.precip>0){lv=Math.max(lv,1);why.push('비 또는 눈 '+c.precip.toFixed(1)+'mm');}
+  return {lv:lv,eff:eff,ex:ex,why:why};
+}
+/* 조위 시계열에서 만조·간조 찾기 (포물선 보간) */
+function tideExtrema(times,vals){
+  var out=[];
+  for(var i=1;i<vals.length-1;i++){
+    var a=vals[i-1],b=vals[i],c=vals[i+1];
+    if(a==null||b==null||c==null) continue;
+    var hi=b>a&&b>=c,lo=b<a&&b<=c;
+    if(!hi&&!lo) continue;
+    var den=a-2*b+c,off=den===0?0:0.5*(a-c)/den;
+    if(off>1) off=1; if(off<-1) off=-1;
+    var h=b-0.25*(a-c)*off;
+    out.push({type:hi?'만조':'간조',ms:times[i]+off*3600000,h:h});
+  }
+  return out;
+}
+function seaOf(lat,lon){
+  if(lat<34.15&&lon>125.9&&lon<127.3) return 'J';
+  if(lon>=129.13&&lat>=35.1) return 'E';
+  if(lon>=128.3&&lat>=36.0) return 'E';
+  if(lon<126.53&&lat>=34.2) return 'W';
+  if(lat>=35.0&&lon<127.6) return 'W';
+  return 'S';
+}
+var WMO={0:'맑음',1:'대체로 맑음',2:'구름 조금',3:'흐림',45:'안개',48:'안개',51:'약한 이슬비',53:'이슬비',55:'강한 이슬비',56:'어는 이슬비',57:'어는 이슬비',
+61:'약한 비',63:'비',65:'강한 비',66:'어는 비',67:'어는 비',71:'약한 눈',73:'눈',75:'강한 눈',77:'싸락눈',80:'소나기',81:'소나기',82:'강한 소나기',85:'눈 소나기',86:'강한 눈 소나기',95:'뇌우',96:'우박 동반 뇌우',99:'우박 동반 뇌우'};
+if(typeof module!=='undefined') module.exports={parsePoints:parsePoints,speciesFor:speciesFor,newMoonMs:newMoonMs,lunarDay:lunarDay,mulddae:mulddae,exposure:exposure,windSide:windSide,assess:assess,tideExtrema:tideExtrema,seaOf:seaOf,bearing:bearing,distKm:distKm,dir8:dir8,FISH:FISH,RAW:RAW,TERR:TERR,SEAS:SEAS};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous"></script>
+<script id="ui">
+(function(){
+'use strict';
+var MAR='https://marine-api.open-meteo.com/v1/marine', WX='https://api.open-meteo.com/v1/forecast';
+var OVP='https://overpass-api.de/api/interpreter';
+var CACHE_KEY='seafish.cache.v1', CUSTOM_KEY='seafish.custom.v1', FAV_KEY='seafish.fav.v1', SAT_KEY='seafish.sat.v1', CATCH_KEY='seafish.catch.v1', CACHE_MS=10*60000, REFRESH_MS=30*60000;
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function lsGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function n1(v,u){return v==null?'–':v.toFixed(1)+(u||'');}
+function kstStr(ms){return new Date(ms+KST).toISOString();}
+function ymdhm(ms){var s=kstStr(ms);return s.slice(2,4)+'.'+(+s.slice(5,7))+'.'+(+s.slice(8,10))+' '+s.slice(11,16);}
+function mdhm(ms){var s=kstStr(ms);return (+s.slice(5,7))+'/'+(+s.slice(8,10))+' '+s.slice(11,16);}
+function parseKst(s){return Date.parse(s+':00+09:00');}
+
+var points=parsePoints(), custom=lsGet(CUSTOM_KEY)||[], favs=lsGet(FAV_KEY)||[], catches=lsGet(CATCH_KEY)||[];
+if(!Array.isArray(custom)) custom=[]; if(!Array.isArray(favs)) favs=[]; if(!Array.isArray(catches)) catches=[];
+function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
+custom.forEach(function(c){c.custom=true;points.push(c);});
+var state={view:'map',prev:'map',sea:'ALL',terr:'ALL',q:'',sort:'grade',sel:null,peek:null,loadedAt:null,stale:false,loading:false,addMode:false,pending:null,me:null};
+var map=null,markers={},osmLayer=null,tmpPoint=null,meMarker=null,baseStd=null,baseSat=null,satLabels=null;
+
+/* ---------- 화면 전환 ---------- */
+function setView(v){
+  if(v!=='detail') state.prev=v;
+  state.view=v; $('app').dataset.view=v;
+  Array.prototype.forEach.call($('tabs').children,function(b){b.classList.toggle('on',b.dataset.view===(v==='detail'?state.prev:v));});
+  if(v==='log') renderLog(); else bkNote='';
+  if(map&&v==='map') setTimeout(function(){map.invalidateSize();},0);
+}
+
+/* ---------- 자료 불러오기 ---------- */
+function getJSON(url){return fetch(url).then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return r.json();});}
+function coordsQS(pts){
+  return 'latitude='+pts.map(function(p){return p.lat.toFixed(3);}).join(',')+'&longitude='+pts.map(function(p){return p.lon.toFixed(3);}).join(',');
+}
+function arr(j){return Array.isArray(j)?j:[j];}
+function loadChunk(pts){
+  var qs=coordsQS(pts);
+  var m=getJSON(MAR+'?'+qs+'&current=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,sea_surface_temperature&timezone=Asia%2FSeoul&cell_selection=sea');
+  var w=getJSON(WX+'?'+qs+'&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,precipitation&wind_speed_unit=ms&timezone=Asia%2FSeoul');
+  return Promise.allSettled([m,w]).then(function(res){
+    var okAny=false;
+    if(res[0].status==='fulfilled'){okAny=true;arr(res[0].value).forEach(function(o,i){
+      var p=pts[i],c=o&&o.current; if(!p||!c) return;
+      var n=p.fresh||(p.fresh={});
+      n.wave=c.wave_height; n.waveDir=c.wave_direction; n.waveP=c.wave_period;
+      n.swell=c.swell_wave_height; n.swellP=c.swell_wave_period; n.swellDir=c.swell_wave_direction; n.sst=c.sea_surface_temperature;
+      if(p.face==null&&o.latitude!=null&&distKm(p.lat,p.lon,o.latitude,o.longitude)>1.5) p.faceAuto=bearing(p.lat,p.lon,o.latitude,o.longitude);
+    });}
+    if(res[1].status==='fulfilled'){okAny=true;arr(res[1].value).forEach(function(o,i){
+      var p=pts[i],c=o&&o.current; if(!p||!c) return;
+      var n=p.fresh||(p.fresh={});
+      n.temp=c.temperature_2m; n.wind=c.wind_speed_10m; n.windDir=c.wind_direction_10m; n.gust=c.wind_gusts_10m; n.code=c.weather_code; n.precip=c.precipitation;
+    });}
+    pts.forEach(function(p){if(p.fresh){p.cur=p.fresh;p.fresh=null;}});
+    if(!okAny) throw (res[0].reason||new Error('불러오기 실패'));
+  });
+}
+function applyCache(c){
+  points.forEach(function(p){if(c.d[p.id]){p.cur=c.d[p.id].cur;if(c.d[p.id].fa!=null) p.faceAuto=c.d[p.id].fa;}});
+  state.loadedAt=c.t;
+}
+function loadAll(force){
+  if(state.loading) return Promise.resolve();
+  var c=lsGet(CACHE_KEY);
+  if(!force&&c&&Date.now()-c.t<CACHE_MS){applyCache(c);state.stale=false;afterLoad();return Promise.resolve();}
+  state.loading=true; $('btnRefresh').disabled=true; $('btnRefresh').textContent='불러오는 중';
+  var chunks=[],i; for(i=0;i<points.length;i+=60) chunks.push(points.slice(i,i+60));
+  return Promise.allSettled(chunks.map(loadChunk)).then(function(res){
+    var ok=res.filter(function(r){return r.status==='fulfilled';}).length;
+    state.loading=false; $('btnRefresh').disabled=false; $('btnRefresh').textContent='갱신';
+    if(!ok){
+      if(c&&!state.loadedAt) applyCache(c);
+      state.stale=!!state.loadedAt;
+      showBanner(state.loadedAt?'새 자료를 받지 못해 '+mdhm(state.loadedAt)+' 자료를 보여 줍니다. 인터넷 연결을 확인하세요.':'실시간 자료를 불러오지 못했습니다. 인터넷 연결을 확인하세요. 대화창 미리보기로 보는 중이라면 크롬 같은 인터넷 브라우저에서 열어 주세요.');
+      afterLoad(); return;
+    }
+    hideBanner(); state.stale=false;
+    if(ok<res.length) showBanner('일부 포인트의 자료를 불러오지 못했습니다.');
+    state.loadedAt=Date.now();
+    var d={}; points.forEach(function(p){if(p.cur) d[p.id]={cur:p.cur,fa:p.faceAuto};});
+    lsSet(CACHE_KEY,{t:state.loadedAt,d:d});
+    afterLoad();
+  });
+}
+function afterLoad(){
+  points.forEach(function(p){p.as=assess(p,p.cur);});
+  if(tmpPoint) tmpPoint.as=assess(tmpPoint,tmpPoint.cur);
+  renderStamp(); renderSeas(); renderList(); renderMarkers(); renderPeek();
+  if(state.sel&&state.view==='detail'){var p=findPt(state.sel); if(p) renderDetail(p,false);}
+}
+function showBanner(msg){$('bannerMsg').textContent=msg;$('banner').classList.add('show');}
+function hideBanner(){$('banner').classList.remove('show');}
+function findPt(id){
+  if(tmpPoint&&tmpPoint.id===id) return tmpPoint;
+  for(var i=0;i<points.length;i++) if(points[i].id===id) return points[i];
+  return null;
+}
+
+/* ---------- 제목줄·해역 요약 ---------- */
+function renderStamp(){
+  var ld=lunarDay(Date.now()),a=mulddae(ld,'W').name,b=mulddae(ld,'S').name;
+  var mul='음력 '+ld+'일 · '+(a===b?a:'서해 '+a+', 그 외 '+b);
+  $('stamp').textContent=state.loadedAt?mdhm(state.loadedAt)+' 기준'+(state.stale?'(오래된 자료)':'')+' · '+mul:points.length+'개 포인트 · '+mul;
+}
+function seaStats(k){
+  var ps=points.filter(function(p){return p.sea===k&&p.cur&&p.cur.wave!=null;});
+  if(!ps.length) return null;
+  var sw=0; ps.forEach(function(p){sw+=p.cur.wave;});
+  return {avg:sw/ps.length};
+}
+function renderSeas(){
+  var keys=['E','S','W','J'],st={},vals=[];
+  keys.forEach(function(k){st[k]=seaStats(k);if(st[k]) vals.push(st[k].avg);});
+  var hi=vals.length?Math.max.apply(null,vals):null,lo=vals.length?Math.min.apply(null,vals):null;
+  $('seas').innerHTML=keys.map(function(k){
+    var s=st[k],on=state.sea===k?' on':'';
+    if(!s) return '<button type="button" class="sea lv-1'+on+'" data-sea="'+k+'"><span class="nm">'+SEAS[k].name+'</span><span class="big">–</span><span class="tag">자료 없음</span></button>';
+    var lv=s.avg>=2?3:s.avg>=1.2?2:s.avg>=0.6?1:0;
+    var tag=vals.length>1&&hi!==lo&&s.avg===hi?'가장 거침':vals.length>1&&hi!==lo&&s.avg===lo?'가장 잔잔':'평균 파고';
+    return '<button type="button" class="sea lv'+lv+on+'" data-sea="'+k+'"><span class="nm">'+SEAS[k].name+'</span>'+
+      '<span class="big">'+s.avg.toFixed(1)+'<small>m</small></span><span class="tag">'+tag+'</span></button>';
+  }).join('');
+}
+
+/* ---------- 목록 ---------- */
+function isFav(id){return favs.indexOf(id)>=0;}
+function distOf(p){return state.me?distKm(state.me.lat,state.me.lon,p.lat,p.lon):null;}
+function filtered(){
+  var q=state.q.trim(),cc=catchCounts();
+  var out=points.filter(function(p){
+    if(state.sea==='MY'){if(!p.custom) return false;}
+    else if(state.sea==='FAV'){if(!isFav(p.id)) return false;}
+    else if(state.sea==='WEB'){if(!p.web) return false;}
+    else if(state.sea==='CATCH'){if(!cc[p.id]) return false;}
+    else if(state.sea!=='ALL'&&p.sea!==state.sea) return false;
+    if(state.terr!=='ALL'&&p.terr.indexOf(state.terr)<0) return false;
+    if(q&&p.name.indexOf(q)<0) return false;
+    return true;
+  });
+  var w=function(p){return p.cur&&p.cur.wave!=null?p.cur.wave:99;};
+  var s=state.sort;
+  out.sort(function(a,b){
+    if(s==='name') return a.name.localeCompare(b.name,'ko');
+    if(s==='north') return b.lat-a.lat;
+    if(s==='near'&&state.me) return distOf(a)-distOf(b);
+    if(s==='calm') return w(a)-w(b);
+    if(s==='rough') return (w(b)===99?-1:w(b))-(w(a)===99?-1:w(a));
+    var la=a.as?a.as.lv:9,lb=b.as?b.as.lv:9;
+    return la-lb||w(a)-w(b);
+  });
+  return out;
+}
+function terrNames(p){return p.terr.map(function(t){return TERR[t].name;}).join(' · ');}
+function renderChips(){
+  var seas=[['ALL','전체'],['CATCH','조과 기록'],['FAV','즐겨찾기'],['E','동해'],['S','남해'],['W','서해'],['J','제주'],['WEB','온라인 공유'],['MY','내 포인트']];
+  $('seaChips').innerHTML=seas.map(function(s){return '<button type="button" class="chip'+(state.sea===s[0]?' on':'')+'" data-sea="'+s[0]+'">'+s[1]+'</button>';}).join('');
+  var ts=[['ALL','모든 지형']].concat(Object.keys(TERR).map(function(k){return [k,TERR[k].name];}));
+  $('terrChips').innerHTML=ts.map(function(s){return '<button type="button" class="chip'+(state.terr===s[0]?' on':'')+'" data-terr="'+s[0]+'">'+s[1]+'</button>';}).join('');
+}
+function renderList(){
+  var ps=filtered(),cc=catchCounts();
+  $('count').textContent=ps.length+'곳'+(state.sort==='near'&&!state.me?' · 가까운 순은 지도에서 “내 위치”를 먼저 눌러 주세요':'');
+  if(!ps.length){
+    $('list').innerHTML='<li class="empty">'+(state.sea==='CATCH'?'조과 기록이 없습니다. 포인트 상세 화면에서 “조과 기록 추가”를 눌러 남길 수 있습니다.':state.sea==='FAV'?'즐겨찾기가 없습니다. 포인트 상세 화면에서 ☆ 즐겨찾기를 눌러 추가하세요.':state.sea==='MY'?'내 포인트가 없습니다. 지도에서 “포인트 추가”를 눌러 만들 수 있습니다.':'조건에 맞는 포인트가 없습니다. 해역이나 지형 조건을 바꿔 보세요.')+'</li>';
+    return;
+  }
+  $('list').innerHTML=ps.map(function(p){
+    var lv=p.as?p.as.lv:-1,c=p.cur||{},d=distOf(p);
+    return '<li><button type="button" class="row lv'+lv+'" data-id="'+esc(p.id)+'"><span class="st"></span>'+
+      '<span class="mid"><span class="t">'+(isFav(p.id)?'★ ':'')+esc(p.name)+(p.web?'<span class="badge">온라인 공유</span>':'')+(p.custom?'<span class="badge">내 포인트</span>':'')+'</span>'+
+      '<span class="m">'+SEAS[p.sea].name+' · '+esc(terrNames(p))+(d!=null?' · '+d.toFixed(0)+'km':'')+(cc[p.id]?' · 조과 '+cc[p.id]+'회':'')+'</span></span>'+
+      '<span class="rt"><span class="w">'+n1(c.wave)+'<small> m</small></span>'+
+      '<span class="m num">'+(c.wind!=null?dir8(c.windDir)+' '+c.wind.toFixed(1)+'m/s ':'')+(lv>=0?'<span class="pill">'+LV[lv]+'</span>':'자료 없음')+'</span></span></button></li>';
+  }).join('');
+}
+
+/* ---------- 지도 ---------- */
+function mkIcon(p,cc){
+  var lv=p.as?p.as.lv:-1,w=p.cur&&p.cur.wave!=null?p.cur.wave.toFixed(1):'';
+  return L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,18],
+    html:'<div class="mk lv'+lv+(p.custom||p.tmp?' cu':'')+(cc&&cc[p.id]?' hc':'')+((state.sel===p.id&&state.view==='detail')||state.peek===p.id?' on':'')+'"><b>'+w+'</b></div>'});
+}
+function initMap(){
+  if(!window.L){$('map').innerHTML='<div class="nomap">지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요. 아래 “목록”은 그대로 쓸 수 있습니다.</div>';return;}
+  var wide=window.innerWidth>=900;
+  map=L.map('map',{zoomControl:wide,attributionControl:true}).setView([35.9,127.9],wide?7:6);
+  var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
+  var carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/'+(dark?'dark_all':'rastertiles/voyager')+'/{z}/{x}/{y}{r}.png',
+    {maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});
+  var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'});
+  var primary=(location.protocol!=='file:'&&!dark)?osm:carto, backup=primary===osm?carto:osm, e1=0,e2=0,e3=0;
+  baseStd=primary;
+  /* 기본 지도를 못 받으면 다른 지도로 바꾸고, 그것도 안 되면 화면에 알림 */
+  primary.on('tileerror',function(){e1++;if(e1===6&&baseStd===primary){var on=map.hasLayer(primary);if(on) map.removeLayer(primary);baseStd=backup;if(on) backup.addTo(map);}});
+  backup.on('tileerror',function(){e2++;if(e2===6) tileFail();});
+  baseSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {maxZoom:19,maxNativeZoom:18,attribution:'위성 사진: Esri, Vantor, Earthstar Geographics'});
+  satLabels=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+    {maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});
+  baseSat.on('tileerror',function(){e3++;if(e3===6) tileFail();});
+  setSat(lsGet(SAT_KEY)===true);
+  function zc(){map.getContainer().classList.toggle('zl',map.getZoom()<9);}
+  map.on('zoomend',zc); zc();
+  map.on('click',function(e){
+    if(state.addMode){setAddMode(false);openAdd(e.latlng.lat,e.latlng.lng,null,null);return;}
+    if(state.peek){state.peek=null;renderPeek();renderMarkers();}
+  });
+}
+function tileFail(){
+  $('mapHint').textContent='지도 그림을 받지 못했습니다. 대화창 미리보기에서는 지도와 실시간 자료가 막힙니다. 크롬 같은 인터넷 브라우저에서 열어 주세요.';
+}
+function setSat(on){
+  if(!map) return;
+  [baseStd,baseSat,satLabels].forEach(function(l){if(l&&map.hasLayer(l)) map.removeLayer(l);});
+  if(on){baseSat.addTo(map);satLabels.addTo(map);} else baseStd.addTo(map);
+  state.sat=on; lsSet(SAT_KEY,on);
+  $('btnSat').textContent=on?'일반 지도':'위성 사진'; $('btnSat').classList.toggle('on',on);
+}
+function renderMarkers(){
+  if(!map) return;
+  var vis={},cc=catchCounts(); filtered().forEach(function(p){vis[p.id]=1;});
+  var all=points.concat(tmpPoint?[tmpPoint]:[]);
+  Object.keys(markers).forEach(function(id){if(!findPt(id)){map.removeLayer(markers[id]);delete markers[id];}});
+  all.forEach(function(p){
+    var show=p.tmp||vis[p.id]||state.sel===p.id||state.peek===p.id, m=markers[p.id];
+    if(!m){
+      m=markers[p.id]=L.marker([p.lat,p.lon],{icon:mkIcon(p,cc),title:p.name,riseOnHover:true});
+      m.on('click',function(){state.peek=p.id;renderPeek();renderMarkers();});
+    } else m.setIcon(mkIcon(p,cc));
+    m.setZIndexOffset(state.peek===p.id?1000:(p.as?p.as.lv*10:0));
+    if(show&&!map.hasLayer(m)) m.addTo(map);
+    if(!show&&map.hasLayer(m)) map.removeLayer(m);
+  });
+}
+function renderPeek(){
+  var el=$('peek'),p=state.peek?findPt(state.peek):null;
+  if(!p){el.hidden=true;return;}
+  var lv=p.as?p.as.lv:-1,c=p.cur||{},d=distOf(p);
+  el.className='peek lv'+lv; el.hidden=false;
+  el.innerHTML='<span class="t">'+esc(p.name)+'</span><span class="go">자세히 ›</span>'+
+    '<span class="m">'+(lv>=0?'<span class="pill">'+LV[lv]+'</span> ':'')+'파고 '+n1(c.wave,'m')+' · '+(c.wind!=null?dir8(c.windDir)+'풍 '+c.wind.toFixed(1)+'m/s':'바람 자료 없음')+(d!=null?' · '+d.toFixed(0)+'km':'')+(catchCounts()[p.id]?' · 조과 '+catchCounts()[p.id]+'회':'')+'</span>';
+}
+function setAddMode(on){
+  state.addMode=on; $('btnAdd').classList.toggle('on',on); $('btnAdd').textContent=on?'추가 취소':'포인트 추가';
+  $('mapHint').textContent=on?'지도에서 추가할 위치를 누르세요.':'';
+}
+function locate(){
+  $('btnLoc').disabled=true; $('mapHint').textContent='내 위치를 찾는 중입니다.';
+  gpsFix(function(f){
+    $('btnLoc').disabled=false; $('mapHint').textContent='';
+    showMe(f.lat,f.lon,10);
+    state.sort='near'; $('sort').value='near'; renderList(); renderPeek();
+  },function(msg){$('btnLoc').disabled=false; $('mapHint').textContent=msg;});
+}
+
+/* ---------- 상세 ---------- */
+function select(id,fly){
+  var p=findPt(id); if(!p) return;
+  state.sel=id; state.peek=null; renderPeek();
+  setView('detail'); renderDetail(p,true); renderMarkers(); $('vDetail').scrollTop=0;
+  if(map&&fly&&window.innerWidth>=900) map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),11),{duration:0.6});
+}
+function backFromDetail(){
+  var p=state.sel?findPt(state.sel):null;
+  state.sel=null;
+  if(p&&p.tmp){tmpPoint=null;}
+  setView(state.prev); renderMarkers(); renderList();
+  if(p&&!p.tmp&&state.prev==='map'&&map){state.peek=p.id;renderPeek();renderMarkers();map.setView([p.lat,p.lon],Math.max(map.getZoom(),10));}
+}
+function arrow(deg){
+  if(deg==null) return '';
+  return '<svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true" style="vertical-align:-2px;transform:rotate('+((deg+180)%360)+'deg)"><path d="M7 1l4 6H8v6H6V7H3z" fill="currentColor"/></svg>';
+}
+function renderDetail(p,loadHourly){
+  var c=p.cur||{},a=p.as,lv=a?a.lv:-1,ld=lunarDay(Date.now()),mu=mulddae(ld,p.sea),f=faceOf(p);
+  var month=+kstStr(Date.now()).slice(5,7), fish=speciesFor(p,month), q=encodeURIComponent(p.name), fav=isFav(p.id);
+  var keep={tide:$('tideBox')&&!loadHourly?$('tideBox').innerHTML:null,hour:$('hourBox')&&!loadHourly?$('hourBox').innerHTML:null,top:$('vDetail').scrollTop};
+  var h='<div class="dhead"><button type="button" class="btn sm" id="dBack">‹ 뒤로</button>'+
+    (p.tmp?'<button type="button" class="btn sm pri" id="dSave">내 포인트로 저장</button>':'<button type="button" class="btn sm'+(fav?' on':'')+'" id="dFav" aria-pressed="'+fav+'">'+(fav?'★ 즐겨찾기':'☆ 즐겨찾기')+'</button>')+'</div><div class="dbody">'+
+    '<h2>'+esc(p.name)+'</h2>'+
+    '<div class="tags"><span class="tagc">'+SEAS[p.sea].name+'</span>'+p.terr.map(function(t){return '<span class="tagc">'+TERR[t].name+'</span>';}).join('')+
+      (p.web?'<span class="tagc">온라인 공유 포인트</span>':'')+(p.custom?'<span class="tagc">내 포인트</span>':'')+(p.tmp?'<span class="tagc">임시 위치</span>':'')+'</div>';
+  if(a){
+    h+='<div class="verdict lv'+lv+'"><div class="h"><span class="pill">'+LV[lv]+'</span><span>'+TERR[p.terr[0]].name+' 기준 지금 상태</span></div>'+
+      '<ul>'+a.why.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>';
+  } else h+='<div class="verdict lv-1"><div class="h">이 위치의 실시간 자료가 없습니다</div><ul><li>잠시 뒤 “갱신”을 눌러 보세요. 만 안쪽 깊은 곳은 해양 자료가 없을 수 있습니다.</li></ul></div>';
+  h+='<div class="grid">'+
+    '<div class="cell"><div class="k">앞바다 파고</div><div class="v">'+n1(c.wave)+'<small> m</small></div><div class="s">'+(c.waveDir!=null?arrow(c.waveDir)+' '+dir8(c.waveDir)+'쪽에서 · 주기 '+n1(c.waveP,'초'):'')+'</div></div>'+
+    '<div class="cell"><div class="k">체감 파고(지형 반영)</div><div class="v">'+(a&&a.eff!=null?a.eff.toFixed(1):'–')+'<small> m</small></div><div class="s">'+(a?esc(a.ex.label):'')+'</div></div>'+
+    '<div class="cell"><div class="k">바람</div><div class="v">'+n1(c.wind)+'<small> m/s</small></div><div class="s">'+(c.windDir!=null?arrow(c.windDir)+' '+dir8(c.windDir)+'풍 · 순간 '+n1(c.gust)+' · '+windSide(p,c.windDir):'')+'</div></div>'+
+    '<div class="cell"><div class="k">너울</div><div class="v">'+n1(c.swell)+'<small> m</small></div><div class="s">'+(c.swellP!=null?'주기 '+c.swellP.toFixed(0)+'초 · '+dir8(c.swellDir)+'쪽에서':'')+'</div></div>'+
+    '<div class="cell"><div class="k">날씨</div><div class="v">'+n1(c.temp)+'<small> ℃</small></div><div class="s">'+esc(WMO[c.code]||'')+(c.precip>0?' · '+c.precip.toFixed(1)+'mm':'')+'</div></div>'+
+    '<div class="cell"><div class="k">수온</div><div class="v">'+n1(c.sst)+'<small> ℃</small></div><div class="s">'+(c.sst==null?'':c.sst<10?'저수온, 활성 낮을 수 있음':c.sst>=26?'고수온':'')+'</div></div>'+
+    '</div>';
+  h+=catchSectionHTML(p);
+  h+='<div class="sec"><h3>지형별 판단 <small>바다 방향 '+(f!=null?dir8(f)+'쪽'+(p.face==null?' (자동 추정)':''):'모름')+'</small></h3>'+
+    p.terr.map(function(t){var x=assess(p,p.cur,t);
+      return '<div class="trow lv'+(x?x.lv:-1)+'"><span class="n">'+TERR[t].name+'</span>'+(x?'<span class="pill">'+LV[x.lv]+'</span>':'<span>–</span>')+
+        '<span class="d">'+TERR[t].d+(x&&x.eff!=null?' · 체감 '+x.eff.toFixed(1)+'m':'')+'</span></div>';}).join('')+
+    '<div class="osmres" id="osmRes"></div>'+
+    '<p class="note"><button type="button" class="btn sm" id="dOsm">지도 데이터로 주변 지형 확인</button></p></div>';
+  h+='<div class="sec"><h3>물때 <small>'+mu.sys+'</small></h3><div class="tide">'+
+    '<span class="tb">음력 <b>'+ld+'</b>일</span><span class="tb"><b>'+mu.name+'</b></span><span class="tb">'+mu.flow+'</span></div>'+
+    '<div class="tide" id="tideBox" style="margin-top:6px">'+(keep.tide||'<span class="tb">만조·간조 계산 중</span>')+'</div>'+
+    (p.sea==='E'?'<p class="note">동해는 조차가 작아 물때보다 파도·너울·바람의 영향이 큽니다.</p>':'')+'</div>';
+  h+='<div class="sec"><h3>앞으로 48시간 <small>'+TERR[p.terr[0]].name+' 기준 등급</small></h3><div id="hourBox">'+(keep.hour||'<p class="note">시간별 예보를 불러오는 중입니다.</p>')+'</div></div>';
+  h+='<div class="sec"><h3>예상 어종 <small>'+month+'월 · '+SEAS[p.sea].name+' · 지형 기준</small></h3>'+
+    (fish.length?'<div class="fish">'+fish.map(function(x){return '<span class="fishc'+(x.peak?' peak':'')+'">'+esc(x.n)+' <small>'+(x.peak?'제철 · ':'')+esc(x.how)+'</small></span>';}).join('')+'</div>':'<p class="note">이 시기에는 뚜렷한 대상어가 적습니다.</p>')+
+    '<p class="note">굵은 테두리는 제철 어종입니다. 실제 조황은 아래 “최근 조황 검색”으로 확인하세요.</p></div>';
+  h+='<div class="sec"><h3>위치와 최신 정보 <small class="num">'+p.lat.toFixed(4)+', '+p.lon.toFixed(4)+'</small></h3><div class="links">'+
+    '<a target="_blank" rel="noopener" href="https://search.naver.com/search.naver?query='+q+'%20%EB%82%9A%EC%8B%9C%20%EC%A1%B0%ED%99%A9">최근 조황 검색</a>'+
+    '<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+q+'%20%EB%82%9A%EC%8B%9C">낚시 영상</a>'+
+    '<a target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+q+'">네이버 지도</a>'+
+    '<a target="_blank" rel="noopener" href="https://map.kakao.com/?q='+q+'">카카오맵</a>'+
+    '<a target="_blank" rel="noopener" href="https://www.google.com/maps?q='+p.lat.toFixed(5)+','+p.lon.toFixed(5)+'">좌표로 길찾기</a></div>'+
+    (p.custom?'<p class="note"><button type="button" class="btn sm" id="dDel">이 포인트 삭제</button></p>':'')+'</div></div>';
+  $('vDetail').innerHTML=h; $('vDetail').scrollTop=loadHourly?0:keep.top;
+  $('dBack').onclick=backFromDetail;
+  if($('dFav')) $('dFav').onclick=function(){
+    if(isFav(p.id)) favs=favs.filter(function(x){return x!==p.id;}); else favs.push(p.id);
+    lsSet(FAV_KEY,favs); renderDetail(p,false);
+  };
+  $('dOsm').onclick=function(){$('osmRes').textContent='확인하는 중입니다.';detectTerrain(p.lat,p.lon).then(function(r){
+    $('osmRes').textContent=r.found.length?'지도 데이터에서 확인된 주변 지형: '+r.found.join(', '):'지도 데이터에 등록된 주변 지형이 없습니다(누락일 수 있음).';
+  }).catch(function(){$('osmRes').textContent='지형 데이터를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.';});};
+  if($('dDel')) $('dDel').onclick=function(){
+    if(!armed(this,'한 번 더 누르면 삭제')) return;
+    custom=custom.filter(function(x){return x.id!==p.id;}); lsSet(CUSTOM_KEY,custom.map(stripPt));
+    points=points.filter(function(x){return x.id!==p.id;}); favs=favs.filter(function(x){return x!==p.id;}); lsSet(FAV_KEY,favs);
+    state.sel=null; setView(state.prev); afterLoad();
+  };
+  if($('dCatch')) $('dCatch').onclick=function(){openCatch(p);};
+  if($('dSave')) $('dSave').onclick=function(){openAdd(p.lat,p.lon,p.name,p.terr);};
+  if(loadHourly) loadDetail(p);
+}
+function loadDetail(p){
+  var qs='latitude='+p.lat.toFixed(3)+'&longitude='+p.lon.toFixed(3)+'&timezone=Asia%2FSeoul&forecast_days=3';
+  var m=getJSON(MAR+'?'+qs+'&hourly=wave_height,wave_direction,swell_wave_height,swell_wave_period,sea_level_height_msl&cell_selection=sea');
+  var w=getJSON(WX+'?'+qs+'&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation&daily=sunrise,sunset&wind_speed_unit=ms');
+  Promise.allSettled([m,w]).then(function(res){
+    if(state.sel!==p.id) return;
+    var mh=res[0].status==='fulfilled'?res[0].value.hourly:null, wj=res[1].status==='fulfilled'?res[1].value:null, wh=wj?wj.hourly:null;
+    renderTide(mh,wj); renderHours(p,mh,wh);
+  });
+}
+function renderTide(mh,wj){
+  var box=$('tideBox'); if(!box) return;
+  var h='',now=Date.now();
+  if(mh&&mh.sea_level_height_msl){
+    var ts=mh.time.map(parseKst), ex=tideExtrema(ts,mh.sea_level_height_msl).filter(function(e){return e.ms>now-3600000;}).slice(0,4);
+    if(ex.length) h+=ex.map(function(e){return '<span class="tb">'+e.type+' <b>'+mdhm(e.ms)+'</b> ('+(e.h>=0?'+':'')+e.h.toFixed(1)+'m)</span>';}).join('');
+  }
+  if(!h) h='<span class="tb">이 위치는 조위 자료가 없습니다</span>';
+  if(wj&&wj.daily&&wj.daily.sunrise) h+='<span class="tb">일출 <b>'+esc(wj.daily.sunrise[0].slice(11,16))+'</b> · 일몰 <b>'+esc(wj.daily.sunset[0].slice(11,16))+'</b></span>';
+  box.innerHTML=h+'<span class="tb" style="background:none;padding-left:0">높이는 평균해수면 기준 추정</span>';
+}
+function renderHours(p,mh,wh){
+  var box=$('hourBox'); if(!box) return;
+  var src=mh||wh; if(!src){box.innerHTML='<p class="note">시간별 예보를 불러오지 못했습니다.</p>';return;}
+  var ts=src.time.map(parseKst), now=Date.now(), i0=0;
+  while(i0<ts.length-1&&ts[i0+1]<=now) i0++;
+  var N=Math.min(48,ts.length-i0), H=[], k;
+  for(k=0;k<N;k++){var i=i0+k;
+    H.push({ms:ts[i],wave:mh?mh.wave_height[i]:null,waveDir:mh?mh.wave_direction[i]:null,swell:mh?mh.swell_wave_height[i]:null,swellP:mh?mh.swell_wave_period[i]:null,
+      wind:wh?wh.wind_speed_10m[i]:null,gust:wh?wh.wind_gusts_10m[i]:null,windDir:wh?wh.wind_direction_10m[i]:null,precip:wh?wh.precipitation[i]:null});}
+  var lvs=H.map(function(x){var a=assess(p,x);return a?a.lv:-1;});
+  var best='',s=-1;
+  for(k=0;k<=N;k++){
+    var good=k<N&&lvs[k]>=0&&lvs[k]<=1;
+    if(good&&s<0) s=k;
+    if(!good&&s>=0){if(k-s>=3){best=mdhm(H[s].ms)+' ~ '+mdhm(H[k-1].ms+3600000);break;} s=-1;}
+  }
+  var W=420,Ht=210,pl=40,pr=34,pt=12,pb=30,iw=W-pl-pr,ih=Ht-pt-pb;
+  var mxW=Math.max(2,Math.ceil(Math.max.apply(null,H.map(function(x){return x.wave||0;}))));
+  var mxV=Math.max(10,Math.ceil(Math.max.apply(null,H.map(function(x){return x.wind||0;}))/5)*5);
+  var X=function(k){return pl+iw*k/Math.max(1,N-1);}, Yw=function(v){return pt+ih*(1-v/mxW);}, Yv=function(v){return pt+ih*(1-v/mxV);};
+  var area='',line='',wl='';
+  H.forEach(function(x,k){if(x.wave!=null){area+=(area?'L':'M')+X(k).toFixed(1)+' '+Yw(x.wave).toFixed(1);}
+    if(x.wind!=null){wl+=(wl?'L':'M')+X(k).toFixed(1)+' '+Yv(x.wind).toFixed(1);}});
+  line=area; if(area) area+='L'+X(N-1).toFixed(1)+' '+(pt+ih)+'L'+X(0).toFixed(1)+' '+(pt+ih)+'Z';
+  var g='',lab='';
+  [0,0.5,1].forEach(function(f){var y=pt+ih*(1-f);
+    g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
+    lab+='<text x="'+(pl-5)+'" y="'+(y+5)+'" text-anchor="end">'+(mxW*f).toFixed(1)+'</text><text x="'+(W-pr+5)+'" y="'+(y+5)+'">'+(mxV*f).toFixed(0)+'</text>';});
+  H.forEach(function(x,k){var hr=+kstStr(x.ms).slice(11,13);
+    if(hr%12===0){g+='<line x1="'+X(k).toFixed(1)+'" x2="'+X(k).toFixed(1)+'" y1="'+pt+'" y2="'+(pt+ih)+'" stroke="var(--line)" stroke-width="'+(hr===0?1.6:0.7)+'"/>';
+      lab+='<text x="'+X(k).toFixed(1)+'" y="'+(Ht-9)+'" text-anchor="middle">'+(hr===0?(+kstStr(x.ms).slice(8,10))+'일':'12시')+'</text>';}});
+  var svg='<svg class="chart" viewBox="0 0 '+W+' '+Ht+'" role="img" aria-label="48시간 파고와 풍속 예보">'+g+
+    (area?'<path d="'+area+'" fill="var(--accent)" opacity=".18"/><path d="'+line+'" fill="none" stroke="var(--accent)" stroke-width="2.2"/>':'')+
+    (wl?'<path d="'+wl+'" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>':'')+
+    (H[0].wave!=null?'<circle cx="'+X(0)+'" cy="'+Yw(H[0].wave).toFixed(1)+'" r="4" fill="var(--accent)"/>':'')+lab+'</svg>';
+  box.innerHTML=(best?'<p class="note" style="margin:0 0 6px;color:var(--ink)"><b>무난한 시간대</b> '+esc(best)+'</p>':'<p class="note" style="margin:0 0 6px;color:var(--ink)">48시간 안에 3시간 이상 이어지는 무난한 시간대가 없습니다.</p>')+
+    '<div class="strip">'+lvs.map(function(l){return '<i class="lv'+l+'"></i>';}).join('')+'</div>'+
+    '<div class="stripx"><span>지금</span><span>+24시간</span><span>+48시간</span></div>'+svg+
+    '<p class="note"><span style="color:var(--accent)">━</span> 파고(m, 왼쪽 눈금) &nbsp; <span style="color:var(--warn)">┅</span> 풍속(m/s, 오른쪽 눈금)</p>';
+}
+
+/* ---------- 내 조과 기록 ---------- */
+var catchFor=null,bkNote='';
+function setBk(msg){bkNote=msg; if($('bkMsg')) $('bkMsg').textContent=msg;}
+function catchCounts(){var m={};catches.forEach(function(c){m[c.pid]=(m[c.pid]||0)+1;});return m;}
+function catchesOf(pid){return catches.filter(function(c){return c.pid===pid;}).sort(function(a,b){return b.t-a.t;});}
+function catchSummary(list){
+  var m={},out=[];
+  list.forEach(function(c){var k='k'+c.sp,x=m[k]||(m[k]={sp:c.sp,n:0,max:null});x.n+=c.n;if(c.cm!=null&&(x.max==null||c.cm>x.max)) x.max=c.cm;});
+  Object.keys(m).forEach(function(k){out.push(m[k]);});
+  out.sort(function(a,b){return b.n-a.n;});
+  return out;
+}
+function condText(c){
+  if(!c) return '';
+  var a=[];
+  if(c.wave!=null) a.push('파고 '+c.wave.toFixed(1)+'m');
+  if(c.wind!=null) a.push(dir8(c.windDir)+'풍 '+c.wind.toFixed(1)+'m/s');
+  if(c.mul) a.push(c.mul);
+  if(c.sst!=null) a.push('수온 '+c.sst.toFixed(1)+'℃');
+  return a.join(', ');
+}
+function sumChips(sum){
+  return '<div class="fish">'+sum.map(function(x){return '<span class="fishc peak">'+esc(x.sp)+' <small>'+x.n+'마리'+(x.max!=null?' · 최대 '+x.max+'cm':'')+'</small></span>';}).join('')+'</div>';
+}
+function catchLi(c,withPoint){
+  var extra=[c.how,c.memo].filter(function(x){return !!x;}).join(' · '),ct=condText(c.cond);
+  return '<li><div class="cl1"><span><b>'+esc(c.sp)+' '+c.n+'마리</b>'+(c.cm!=null?' · 최대 '+c.cm+'cm':'')+'</span><span class="clt num">'+ymdhm(c.t)+'</span></div>'+
+    (withPoint?'<div class="cl2">'+esc(c.pname)+(findPt(c.pid)?'':' (삭제한 포인트)')+'</div>':'')+
+    (extra?'<div class="cl2">'+esc(extra)+'</div>':'')+
+    (ct?'<div class="cl2">당시 '+esc(ct)+'</div>':'')+
+    '<div class="cl3">'+(withPoint&&findPt(c.pid)?'<button type="button" class="btn sm" data-go="'+esc(c.pid)+'">포인트 보기</button>':'')+
+    '<button type="button" class="btn sm" data-del="'+esc(c.id)+'">삭제</button></div></li>';
+}
+function catchSectionHTML(p){
+  var list=catchesOf(p.id),sum=catchSummary(list);
+  var h='<div class="sec"><h3>내 조과 기록 <small>'+(list.length?list.length+'회 기록':'이 휴대폰에만 저장')+'</small></h3>';
+  h+=sum.length?sumChips(sum):'<p class="note" style="margin-top:0">여기서 잡은 물고기를 적어 두면, 어떤 물때와 파도에서 무엇이 잡혔는지 다음에 볼 수 있습니다.</p>';
+  h+=p.tmp?'<p class="note">임시 위치입니다. 위의 “내 포인트로 저장”을 누른 뒤 기록할 수 있습니다.</p>':'<p class="note"><button type="button" class="btn pri" id="dCatch">조과 기록 추가</button></p>';
+  if(list.length) h+='<ul class="clog">'+list.map(function(c){return catchLi(c,false);}).join('')+'</ul>';
+  return h+'</div>';
+}
+function armed(btn,label){ /* 삭제는 두 번 눌러야 실행 */
+  if(btn.dataset.arm==='1') return true;
+  var old=btn.textContent; btn.dataset.arm='1'; btn.textContent=label;
+  setTimeout(function(){if(btn.isConnected){btn.dataset.arm='';btn.textContent=old;}},3500);
+  return false;
+}
+function saveCatches(){lsSet(CATCH_KEY,catches);}
+function refreshAfterCatch(){
+  renderList(); renderMarkers(); renderPeek();
+  if(state.view==='log') renderLog();
+  if(state.view==='detail'&&state.sel){var p=findPt(state.sel); if(p) renderDetail(p,false);}
+}
+function onCatchClick(e){
+  var g=e.target.closest('[data-go]'); if(g){select(g.dataset.go,true);return;}
+  var d=e.target.closest('[data-del]'); if(!d) return;
+  if(!armed(d,'한 번 더 누르면 삭제')) return;
+  catches=catches.filter(function(c){return c.id!==d.dataset.del;}); saveCatches(); refreshAfterCatch();
+}
+function localInput(ms){var d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16);}
+function openCatch(p){
+  catchFor=p.id; $('cWhere').textContent=p.name;
+  $('cSp').value=''; $('cN').value=1; $('cCm').value=''; $('cHow').value=''; $('cMemo').value=''; $('cWhen').value=localInput(Date.now());
+  var names={};
+  catches.forEach(function(c){names['k'+c.sp]=c.sp;});
+  FISH.forEach(function(f){if(f.sea===p.sea) f.n.split('·').forEach(function(x){names['k'+x]=x;});});
+  $('spList').innerHTML=Object.keys(names).map(function(k){return '<option value="'+esc(names[k])+'">';}).join('');
+  $('catchModal').classList.add('show');
+}
+function closeCatch(){catchFor=null;$('catchModal').classList.remove('show');}
+$('cCancel').onclick=closeCatch;
+$('catchModal').addEventListener('click',function(e){if(e.target===$('catchModal')) closeCatch();});
+$('catchForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var p=catchFor?findPt(catchFor):null; if(!p) return;
+  var sp=$('cSp').value.trim(); if(!sp) return;
+  var t=new Date($('cWhen').value).getTime(); if(isNaN(t)) t=Date.now();
+  var n=Math.max(1,Math.min(999,Math.round(+$('cN').value||1))), cm=parseFloat($('cCm').value);
+  var cond={mul:mulddae(lunarDay(t),p.sea).name}, cur=p.cur;
+  if(cur&&Math.abs(Date.now()-t)<=90*60000){cond.wave=cur.wave==null?null:cur.wave;cond.wind=cur.wind==null?null:cur.wind;cond.windDir=cur.windDir==null?null:cur.windDir;cond.sst=cur.sst==null?null:cur.sst;}
+  catches.push({id:'k'+Date.now(),pid:p.id,pname:p.name,lat:p.lat,lon:p.lon,t:t,sp:sp.slice(0,20),n:n,cm:isFinite(cm)&&cm>0?Math.min(300,cm):null,
+    how:$('cHow').value.trim().slice(0,40),memo:$('cMemo').value.trim().slice(0,80),cond:cond});
+  saveCatches(); closeCatch(); refreshAfterCatch();
+});
+function renderLog(){
+  var all=catches.slice().sort(function(a,b){return b.t-a.t;}),sum=catchSummary(all);
+  var h='<h2>내 조과 기록</h2>';
+  if(!all.length) h+='<p>아직 기록이 없습니다. 잘 잡힌 자리에서 지도의 “포인트 추가 → 지금 내 위치로 추가”를 누르면 그 자리가 내 포인트로 저장되고, 포인트 화면의 “조과 기록 추가”로 잡은 물고기를 남길 수 있습니다.</p>';
+  else h+='<p>모두 '+all.length+'회 기록했습니다. 어종별 합계입니다.</p>'+sumChips(sum)+'<ul class="clog">'+all.map(function(c){return catchLi(c,true);}).join('')+'</ul>';
+  h+='<h2>백업</h2><p>내 포인트, 조과 기록, 즐겨찾기는 이 휴대폰의 브라우저에만 저장됩니다. 브라우저 자료를 지우거나 휴대폰을 바꾸면 사라지므로 가끔 백업해 두세요.</p>'+
+    '<div class="links"><button type="button" class="btn" id="bkSave">파일로 저장</button><button type="button" class="btn" id="bkCopy">내용 복사</button>'+
+    '<label class="btn" for="bkFile">파일에서 가져오기</label><input type="file" id="bkFile" accept="application/json,.json" hidden></div>'+
+    '<div class="fld" style="margin-top:12px"><label for="bkText">복사해 둔 백업 내용 붙여넣기</label><textarea id="bkText" rows="3" autocomplete="off"></textarea></div>'+
+    '<button type="button" class="btn" id="bkImport">붙여넣은 내용 가져오기</button><p class="note" id="bkMsg" role="status"></p>';
+  $('logBody').innerHTML=h; $('bkMsg').textContent=bkNote;
+  $('bkSave').onclick=function(){
+    try{
+      var u=URL.createObjectURL(new Blob([exportData()],{type:'application/json'})),a=document.createElement('a');
+      a.href=u; a.download='바다낚시-백업-'+kstStr(Date.now()).slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){URL.revokeObjectURL(u);},2000); setBk('백업 파일을 저장했습니다. 내려받기 폴더를 확인하세요.');
+    }catch(e){setBk('파일로 저장하지 못했습니다. “내용 복사”를 써 보세요.');}
+  };
+  $('bkCopy').onclick=function(){
+    var txt=exportData();
+    function fallback(){$('bkText').value=txt;$('bkText').select();setBk('자동 복사가 막혀 아래 칸에 내용을 넣었습니다. 전체를 길게 눌러 복사하세요.');}
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function(){setBk('백업 내용을 복사했습니다. 메모나 나에게 보내기에 붙여넣어 보관하세요.');},fallback);
+    else fallback();
+  };
+  $('bkFile').onchange=function(){
+    var f=this.files&&this.files[0]; if(!f) return;
+    var r=new FileReader(); r.onload=function(){setBk(importData(String(r.result)));}; r.onerror=function(){setBk('파일을 읽지 못했습니다.');}; r.readAsText(f);
+  };
+  $('bkImport').onclick=function(){var msg=importData($('bkText').value); setBk(msg);};
+}
+function exportData(){return JSON.stringify({app:'seafish',v:1,exported:Date.now(),custom:custom.map(stripPt),catches:catches,favs:favs});}
+function importData(text){
+  var j; try{j=JSON.parse(text);}catch(e){return '백업 내용을 읽지 못했습니다. 내용 전체를 넣었는지 확인하세요.';}
+  if(!j||j.app!=='seafish') return '이 앱의 백업이 아닙니다.';
+  var addP=[],addC=0,str=function(v,n){return String(v==null?'':v).slice(0,n);};
+  (Array.isArray(j.custom)?j.custom:[]).forEach(function(c){
+    if(!c||typeof c.id!=='string'||typeof c.lat!=='number'||typeof c.lon!=='number'||!isFinite(c.lat)||!isFinite(c.lon)||Math.abs(c.lat)>90||Math.abs(c.lon)>180) return;
+    var id=c.id.slice(0,40); if(findPt(id)) return;
+    var terr=(Array.isArray(c.terr)?c.terr:[]).filter(function(t){return typeof t==='string'&&has(TERR,t);});
+    var p={id:id,name:str(c.name,30)||'내 포인트',lat:c.lat,lon:c.lon,sea:typeof c.sea==='string'&&has(SEAS,c.sea)?c.sea:seaOf(c.lat,c.lon),terr:terr.length?terr:['b'],face:typeof c.face==='number'&&isFinite(c.face)?c.face:null,web:false,custom:true};
+    custom.push(p); points.push(p); addP.push(p);
+  });
+  var seen={}; catches.forEach(function(c){seen[c.id]=1;});
+  (Array.isArray(j.catches)?j.catches:[]).forEach(function(c){
+    if(!c||typeof c.id!=='string'||typeof c.pid!=='string'||typeof c.t!=='number'||!isFinite(c.t)||typeof c.sp!=='string'||!c.sp) return;
+    var id=c.id.slice(0,40); if(seen[id]) return; seen[id]=1;
+    var k=c.cond&&typeof c.cond==='object'?c.cond:{},num=function(v){return typeof v==='number'&&isFinite(v)?v:null;};
+    catches.push({id:id,pid:c.pid.slice(0,60),pname:str(c.pname,40),lat:num(c.lat),lon:num(c.lon),t:c.t,sp:c.sp.slice(0,20),n:Math.max(1,Math.min(999,Math.round(num(c.n)||1))),cm:num(c.cm),
+      how:str(c.how,40),memo:str(c.memo,80),cond:{mul:str(k.mul,6),wave:num(k.wave),wind:num(k.wind),windDir:num(k.windDir),sst:num(k.sst)}});
+    addC++;
+  });
+  (Array.isArray(j.favs)?j.favs:[]).forEach(function(f){if(typeof f==='string'&&favs.indexOf(f)<0&&findPt(f)) favs.push(f);});
+  lsSet(CUSTOM_KEY,custom.map(stripPt)); saveCatches(); lsSet(FAV_KEY,favs);
+  var done=function(){afterLoad(); if(state.view==='log') renderLog();};
+  if(addP.length) loadChunk(addP).catch(function(){}).then(done); else done();
+  return '포인트 '+addP.length+'곳, 조과 '+addC+'건을 가져왔습니다.';
+}
+
+/* ---------- 지형 데이터 (OpenStreetMap) ---------- */
+function overpass(q){
+  return fetch(OVP,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}})
+    .then(function(r){if(!r.ok) throw new Error('HTTP '+r.status);return r.json();});
+}
+function classify(tags){
+  if(!tags) return null;
+  if(tags.leisure==='fishing') return {t:'x',name:'낚시터'};
+  if(tags.man_made==='breakwater'||tags.man_made==='groyne') return {t:'b',name:'방파제'};
+  if(tags.man_made==='pier'||tags.man_made==='quay'||tags.leisure==='slipway') return {t:'j',name:'선착장'};
+  if(tags.natural==='beach') return {t:'s',name:'모래사장'};
+  if(tags.natural==='bare_rock'||tags.natural==='cliff') return {t:'r',name:'갯바위'};
+  if(tags.wetland==='tidalflat') return {t:'f',name:'갯벌'};
+  if(tags.harbour||tags.landuse==='harbour'||tags.leisure==='marina'||tags.industrial==='port') return {t:'p',name:'항구'};
+  return null;
+}
+function detectTerrain(lat,lon){
+  var a='(around:450,'+lat.toFixed(5)+','+lon.toFixed(5)+')';
+  var q='[out:json][timeout:15];(way'+a+'["man_made"~"^(breakwater|groyne|pier|quay)$"];way'+a+'["natural"~"^(beach|bare_rock|cliff)$"];'+
+    'way'+a+'["wetland"="tidalflat"];nwr'+a+'["harbour"];nwr'+a+'["landuse"="harbour"];nwr'+a+'["leisure"~"^(marina|fishing|slipway)$"];);out tags 40;';
+  return overpass(q).then(function(j){
+    var set={},names={};
+    (j.elements||[]).forEach(function(e){var c=classify(e.tags);if(c){names[c.name]=1;if(c.t!=='x') set[c.t]=1;}});
+    return {terr:Object.keys(set),found:Object.keys(names)};
+  });
+}
+var OSM_COL={b:'#c2352b',j:'#b96f00',s:'#d9a400',r:'#6b4f3a',f:'#7a8f5a',p:'#2a78bd',x:'#7b3fb5'};
+function clearOsm(){if(osmLayer){map.removeLayer(osmLayer);osmLayer=null;}$('btnOsm').textContent='지형 표시';$('btnOsm').classList.remove('on');$('mapHint').textContent='';}
+function loadOsmView(){
+  if(!map) return;
+  if(osmLayer){clearOsm();return;}
+  if(map.getZoom()<11){$('mapHint').textContent='지도를 시·군 크기까지 확대한 뒤 눌러 주세요.';return;}
+  var b=map.getBounds(),bb='('+b.getSouth().toFixed(4)+','+b.getWest().toFixed(4)+','+b.getNorth().toFixed(4)+','+b.getEast().toFixed(4)+')';
+  var q='[out:json][timeout:25];(nwr["leisure"="fishing"]'+bb+';way["man_made"~"^(breakwater|groyne|pier)$"]'+bb+';way["natural"="beach"]'+bb+';node["harbour"]'+bb+';);out tags geom 400;';
+  $('mapHint').textContent='지형 데이터를 불러오는 중입니다.'; $('btnOsm').disabled=true;
+  overpass(q).then(function(j){
+    osmLayer=L.layerGroup().addTo(map);
+    var n=0,fish=0;
+    (j.elements||[]).forEach(function(e){
+      var c=classify(e.tags); if(!c) return;
+      var col=OSM_COL[c.t],layer=null,ll=null;
+      if(e.type==='node'){ll=[e.lat,e.lon];layer=L.circleMarker(ll,{radius:8,color:col,weight:2,fillColor:col,fillOpacity:.55});}
+      else if(e.geometry&&e.geometry.length){
+        var pts=e.geometry.map(function(g){return [g.lat,g.lon];});
+        ll=pts[Math.floor(pts.length/2)]; layer=L.polyline(pts,{color:col,weight:7,opacity:.85});
+      } else if(e.bounds){ll=[(e.bounds.minlat+e.bounds.maxlat)/2,(e.bounds.minlon+e.bounds.maxlon)/2];layer=L.circleMarker(ll,{radius:8,color:col,weight:2,fillOpacity:.5});}
+      if(!layer) return;
+      n++; if(c.t==='x') fish++;
+      var nm=(e.tags&&(e.tags['name:ko']||e.tags.name))||c.name;
+      layer.on('click',function(ev){
+        L.DomEvent.stopPropagation(ev);
+        var d=document.createElement('div'); d.className='pop';
+        var t=document.createElement('b'); t.textContent=nm; d.appendChild(t);
+        var s=document.createElement('div'); s.textContent='지도 데이터 분류: '+c.name; d.appendChild(s);
+        var bt=document.createElement('div'); bt.className='pbtns';
+        var b1=document.createElement('button'); b1.type='button'; b1.textContent='여기 실황 보기';
+        b1.onclick=function(){map.closePopup();showTemp(ll[0],ll[1],nm,c.t==='x'?['b']:[c.t]);};
+        bt.appendChild(b1); d.appendChild(bt);
+        L.popup().setLatLng(ev.latlng||ll).setContent(d).openOn(map);
+      });
+      layer.addTo(osmLayer);
+    });
+    $('btnOsm').textContent='지형 지우기'; $('btnOsm').classList.add('on');
+    $('mapHint').textContent=n?'지형 '+n+'건(낚시터 '+fish+'건). 색 선을 누르면 그 자리 실황을 봅니다.':'이 화면에는 등록된 지형 데이터가 없습니다.';
+  }).catch(function(){$('mapHint').textContent='지형 데이터를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.';})
+    .then(function(){$('btnOsm').disabled=false;});
+}
+function showTemp(lat,lon,name,terr){
+  tmpPoint={id:'tmp',tmp:true,name:name,lat:lat,lon:lon,sea:seaOf(lat,lon),terr:terr,face:null,web:false};
+  loadChunk([tmpPoint]).catch(function(){}).then(function(){tmpPoint.as=assess(tmpPoint,tmpPoint.cur);select('tmp',false);});
+}
+
+/* ---------- 내 포인트 추가 ---------- */
+function stripPt(p){return {id:p.id,name:p.name,lat:p.lat,lon:p.lon,sea:p.sea,terr:p.terr,face:p.face,web:false};}
+function gpsFix(ok,fail){
+  if(!navigator.geolocation){fail('이 기기에서는 위치 기능을 쓸 수 없습니다.');return;}
+  navigator.geolocation.getCurrentPosition(function(pos){
+    ok({lat:pos.coords.latitude,lon:pos.coords.longitude,acc:pos.coords.accuracy});
+  },function(e){
+    fail(e&&e.code===1?'위치 권한이 꺼져 있습니다. 휴대폰과 브라우저 설정에서 이 앱의 위치를 허용해 주세요.':'위치를 잡지 못했습니다. 하늘이 트인 곳에서 다시 시도하세요.');
+  },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+}
+function showMe(lat,lon,zoom){
+  state.me={lat:lat,lon:lon};
+  if(!map) return;
+  if(meMarker) map.removeLayer(meMarker);
+  meMarker=L.marker([lat,lon],{interactive:false,zIndexOffset:2000,icon:L.divIcon({className:'',iconSize:[36,36],iconAnchor:[18,18],html:'<div class="me"></div>'})}).addTo(map);
+  map.setView([lat,lon],zoom);
+}
+function nearestPoint(lat,lon,maxKm){
+  var best=null,bd=maxKm;
+  points.forEach(function(p){var d=distKm(lat,lon,p.lat,p.lon);if(d<=bd){bd=d;best=p;}});
+  return best?{p:best,km:bd}:null;
+}
+function setAddPos(lat,lon,acc,detect){
+  state.pending={lat:lat,lon:lon};
+  $('fPos').textContent=lat.toFixed(5)+', '+lon.toFixed(5);
+  $('fAcc').textContent=acc==null?'(지도에서 고른 위치)':'(휴대폰 위치, 정확도 약 ±'+Math.round(acc)+'m'+(acc>100?', 정확도가 낮으니 다시 잡아 보세요':'')+')';
+  $('fSea').value=seaOf(lat,lon);
+  var nr=nearestPoint(lat,lon,0.5);
+  $('fNearBox').hidden=!nr; state.near=nr?nr.p.id:null;
+  if(nr) $('fNear').textContent='바로 근처에 이미 “'+nr.p.name+'” 포인트가 있습니다(약 '+Math.round(nr.km*1000)+'m).';
+  if(detect){
+    $('fDetect').textContent='(지도 데이터로 자동 확인 중)';
+    detectTerrain(lat,lon).then(function(r){
+      if(!state.pending||state.pending.lat!==lat||state.pending.lon!==lon) return;
+      r.terr.forEach(function(k){var el=$('ft_'+k);if(el) el.checked=true;});
+      $('fDetect').textContent=r.found.length?'(자동 확인: '+r.found.join(', ')+')':'(자동 확인된 지형 없음, 직접 고르세요)';
+    }).catch(function(){$('fDetect').textContent='(자동 확인 실패, 직접 고르세요)';});
+  } else $('fDetect').textContent='';
+}
+function openAdd(lat,lon,name,terr,acc){
+  $('fName').value=name||'';
+  $('fTerr').innerHTML=Object.keys(TERR).map(function(k){return '<label><input type="checkbox" id="ft_'+k+'" value="'+k+'"'+(terr&&terr.indexOf(k)>=0?' checked':'')+'>'+TERR[k].name+'</label>';}).join('');
+  $('fSea').innerHTML=Object.keys(SEAS).map(function(k){return '<option value="'+k+'">'+SEAS[k].name+'</option>';}).join('');
+  $('fFace').innerHTML='<option value="">자동 추정</option>'+DIR8.map(function(d,i){return '<option value="'+(i*45)+'">'+d+'쪽</option>';}).join('');
+  setAddPos(lat,lon,acc==null?null:acc,!terr);
+  $('modal').classList.add('show');
+}
+function closeAdd(){state.pending=null;$('modal').classList.remove('show');}
+$('addForm').addEventListener('submit',function(e){
+  e.preventDefault(); if(!state.pending) return;
+  var terr=Object.keys(TERR).filter(function(k){return $('ft_'+k).checked;}); if(!terr.length) terr=['b'];
+  var f=$('fFace').value, p={id:'c'+Date.now(),name:$('fName').value.trim()||'내 포인트',lat:state.pending.lat,lon:state.pending.lon,sea:$('fSea').value,terr:terr,face:f===''?null:+f,web:false,custom:true};
+  custom.push(p); lsSet(CUSTOM_KEY,custom.map(stripPt)); points.push(p); tmpPoint=null; closeAdd(); setAddMode(false);
+  loadChunk([p]).catch(function(){}).then(function(){afterLoad();select(p.id,true);});
+});
+$('fCancel').onclick=closeAdd;
+$('fRegps').onclick=function(){
+  var b=this; b.disabled=true; $('fAcc').textContent='(위치를 잡는 중입니다)';
+  gpsFix(function(f){b.disabled=false; if(!state.pending) return; showMe(f.lat,f.lon,15); setAddPos(f.lat,f.lon,f.acc,true);},
+         function(msg){b.disabled=false; $('fAcc').textContent='('+msg+')';});
+};
+$('fNearBtn').onclick=function(){var p=state.near?findPt(state.near):null; closeAdd(); if(p){select(p.id,false); openCatch(p);}};
+function closeChoice(){$('choice').classList.remove('show');}
+$('chCancel').onclick=closeChoice;
+$('choice').addEventListener('click',function(e){if(e.target===$('choice')) closeChoice();});
+$('chMap').onclick=function(){closeChoice(); if(!map){$('mapHint').textContent='지도가 있어야 위치를 고를 수 있습니다.';return;} if(state.view!=='map') setView('map'); setAddMode(true);};
+$('chGps').onclick=function(){
+  var b=this; b.disabled=true; $('chMsg').textContent='휴대폰 위치를 잡는 중입니다. 최대 20초쯤 걸립니다.';
+  gpsFix(function(f){b.disabled=false; closeChoice(); showMe(f.lat,f.lon,15); openAdd(f.lat,f.lon,null,null,f.acc);},
+         function(msg){b.disabled=false; $('chMsg').textContent=msg;});
+};
+$('modal').addEventListener('click',function(e){if(e.target===$('modal')) closeAdd();});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape') return; if(state.pending) closeAdd(); closeChoice(); closeCatch();});
+
+/* ---------- 이벤트 ---------- */
+$('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-view]');if(!b) return;
+  if(state.view==='detail'){var p=state.sel?findPt(state.sel):null;state.sel=null;if(p&&p.tmp) tmpPoint=null;renderMarkers();}
+  setView(b.dataset.view);});
+$('seas').addEventListener('click',function(e){var b=e.target.closest('[data-sea]');if(!b) return;
+  state.sea=state.sea===b.dataset.sea?'ALL':b.dataset.sea; state.peek=null; renderPeek();
+  renderChips();renderSeas();renderList();renderMarkers();
+  if(state.view==='detail'){state.sel=null;setView('list');}
+  else if(state.view==='info') setView('list');});
+$('seaChips').addEventListener('click',function(e){var b=e.target.closest('[data-sea]');if(!b) return;state.sea=b.dataset.sea;renderChips();renderSeas();renderList();renderMarkers();});
+$('terrChips').addEventListener('click',function(e){var b=e.target.closest('[data-terr]');if(!b) return;state.terr=b.dataset.terr;renderChips();renderList();renderMarkers();});
+$('q').addEventListener('input',function(){state.q=this.value;renderList();renderMarkers();});
+$('sort').addEventListener('change',function(){state.sort=this.value;renderList();});
+$('list').addEventListener('click',function(e){var b=e.target.closest('[data-id]');if(b) select(b.dataset.id,true);});
+$('peek').onclick=function(){if(state.peek) select(state.peek,false);};
+$('vDetail').addEventListener('click',onCatchClick);
+$('logBody').addEventListener('click',onCatchClick);
+$('btnRefresh').onclick=function(){loadAll(true);};
+$('btnRetry').onclick=function(){loadAll(true);};
+$('btnLoc').onclick=locate;
+$('btnAdd').onclick=function(){if(state.addMode){setAddMode(false);return;} $('chMsg').textContent='';$('choice').classList.add('show');};
+$('btnOsm').onclick=loadOsmView;
+$('btnSat').onclick=function(){if(!map){$('mapHint').textContent='지도를 불러오지 못해 위성 사진을 켤 수 없습니다.';return;} setSat(!state.sat);};
+
+/* ---------- 시작 ---------- */
+initMap(); setView('map'); renderChips(); renderStamp(); renderSeas(); renderList(); renderMarkers();
+loadAll(false);
+setInterval(function(){if(!document.hidden) loadAll(true);},REFRESH_MS);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&state.loadedAt&&Date.now()-state.loadedAt>REFRESH_MS) loadAll(true);});
+if('serviceWorker' in navigator&&location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
