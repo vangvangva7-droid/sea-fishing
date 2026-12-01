@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-LHlgCmEstGwyF85MqL7RylUyyxIIjrGEigVsuoCh1hk=' 'sha256-+NgR4FfFIsq47uD5rR+Fmowi/hV4+yGm1PMjmQAhGLI='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-LHlgCmEstGwyF85MqL7RylUyyxIIjrGEigVsuoCh1hk=' 'sha256-Vme54LOO1XRFB2U3n1Ls1HNkvyGbtCxoHfcXsyW8bRU='; style-src 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://server.arcgisonline.com https://cdnjs.cloudflare.com; connect-src 'self' https://marine-api.open-meteo.com https://api.open-meteo.com https://overpass-api.de; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5f7d">
 <link rel="manifest" href="manifest.json">
@@ -59,6 +59,10 @@ button{cursor:pointer}
 .sea .big small{font-size:12px;font-weight:500;color:var(--muted)}
 .sea .tag{font-size:11.5px;color:var(--muted);display:block;min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+.install{display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--line);font-size:14px}
+.install span{flex:1;min-width:0}
+.steps{margin:0 0 12px;padding-left:22px;font-size:15.5px}
+.steps li{margin-bottom:8px}
 .views{flex:1;min-height:0;position:relative}
 .view{display:none;position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:var(--bg)}
 .app[data-view=map] #vMap,.app[data-view=list] #vList,.app[data-view=info] #vInfo,.app[data-view=log] #vLog,.app[data-view=detail] #vDetail{display:block}
@@ -226,6 +230,12 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
 
   <section class="seas" id="seas" aria-label="해역별 평균 파고"></section>
 
+  <div class="install" id="install" hidden>
+    <span>홈 화면에 아이콘을 만들어 앱처럼 쓸 수 있습니다.</span>
+    <button class="btn pri sm" id="btnInstall" type="button">홈 화면에 추가</button>
+    <button class="btn sm" id="btnInstallX" type="button">닫기</button>
+  </div>
+
   <div class="views">
     <section class="view" id="vMap" aria-label="지도">
       <div id="map"></div>
@@ -272,10 +282,8 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
         <p style="margin-top:8px">지도 표식 안의 숫자는 앞바다 파고(m)입니다. 등급은 지형별 체감 파고, 너울, 바람, 비를 합쳐 매깁니다. 방파제 1.0m, 갯바위 0.8m, 모래사장 1.2m, 내항 1.5m부터 주의입니다.</p>
         <p>지도의 “위성 사진”을 누르면 실제 항공·위성 사진으로 바뀌어 방파제, 갯바위, 모래사장 모양을 직접 볼 수 있습니다.</p>
         <h2>홈 화면에 앱으로 넣기</h2>
-        <ul>
-          <li>안드로이드 크롬: 오른쪽 위 메뉴 → 홈 화면에 추가</li>
-          <li>아이폰 사파리: 공유 버튼 → 홈 화면에 추가</li>
-        </ul>
+        <p id="instState">아래 버튼을 누르면 설치 창이 뜨거나, 이 휴대폰에 맞는 방법을 알려 줍니다.</p>
+        <p><button class="btn pri" id="btnInstall2" type="button">홈 화면에 추가</button></p>
         <h2>출조 전 꼭 확인</h2>
         <ul>
           <li><a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청 날씨누리</a>에서 풍랑·강풍 특보</li>
@@ -318,6 +326,19 @@ label.btn{display:inline-flex;align-items:center;cursor:pointer}
       <button class="btn pri" type="submit">저장</button>
     </div>
   </form>
+</div>
+
+<div class="modal" id="instModal" role="dialog" aria-modal="true" aria-labelledby="inTitle">
+  <div class="sheet">
+    <h2 id="inTitle">홈 화면에 추가하는 방법</h2>
+    <p class="note" id="inLead" style="margin:-6px 0 10px;color:var(--ink)"></p>
+    <ol class="steps" id="inSteps"></ol>
+    <p class="note" id="inMsg" role="status"></p>
+    <div class="acts">
+      <button class="btn" type="button" id="inCopy">앱 주소 복사</button>
+      <button class="btn pri" type="button" id="inClose">확인</button>
+    </div>
+  </div>
 </div>
 
 <div class="modal" id="choice" role="dialog" aria-modal="true" aria-labelledby="chTitle">
@@ -1255,7 +1276,52 @@ $('chGps').onclick=function(){
          function(msg){b.disabled=false; $('chMsg').textContent=msg;});
 };
 $('modal').addEventListener('click',function(e){if(e.target===$('modal')) closeAdd();});
-document.addEventListener('keydown',function(e){if(e.key!=='Escape') return; if(state.pending) closeAdd(); closeChoice(); closeCatch();});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape') return; if(state.pending) closeAdd(); closeChoice(); closeCatch(); closeInstHelp();});
+
+/* ---------- 홈 화면에 추가 ---------- */
+var INST_KEY='seafish.install.v1', deferredInstall=null;
+var standalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
+function installGuide(){
+  var ua=navigator.userAgent||'';
+  var ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+  if(/KAKAOTALK|NAVER\(inapp|DaumApps|Instagram|FBAN|FBAV|Line\/|BAND\//i.test(ua)) return {lead:'지금은 카카오톡·네이버 같은 앱 안의 화면이라 홈 화면에 추가할 수 없습니다. 인터넷 브라우저로 다시 열어 주세요.',
+    steps:[ios?'화면 아래(또는 위)의 공유·메뉴 버튼을 누르고 “Safari로 열기”를 고릅니다.':'화면 오른쪽 위 또는 아래의 메뉴(⋮)를 누르고 “다른 브라우저로 열기”(또는 “Chrome으로 열기”)를 고릅니다.','메뉴가 안 보이면 아래 “앱 주소 복사”를 눌러 '+(ios?'Safari':'Chrome이나 삼성 인터넷')+' 주소창에 붙여넣습니다.','새로 열린 화면에서 “홈 화면에 추가”를 다시 누릅니다.']};
+  if(ios) return /CriOS|FxiOS|EdgiOS/.test(ua)?{lead:'아이폰에서는 브라우저의 공유 메뉴로 추가합니다.',steps:['주소창 오른쪽의 공유 버튼(네모에서 화살표가 나오는 모양)을 누릅니다.','목록을 아래로 내려 “홈 화면에 추가”를 누릅니다.','오른쪽 위 “추가”를 누릅니다.']}
+    :{lead:'아이폰 Safari에서는 공유 메뉴로 추가합니다.',steps:['화면 아래 가운데의 공유 버튼(네모에서 화살표가 나오는 모양)을 누릅니다.','목록을 아래로 내려 “홈 화면에 추가”를 누릅니다.','오른쪽 위 “추가”를 누릅니다.']};
+  if(/SamsungBrowser/.test(ua)) return {lead:'삼성 인터넷에서는 메뉴에서 추가합니다.',steps:['화면 아래 오른쪽의 메뉴(≡)를 누릅니다.','“현재 페이지 추가”를 누른 뒤 “홈 화면”을 고릅니다.','“추가”를 누릅니다. 주소창 오른쪽에 내려받기 모양 아이콘이 보이면 그것을 눌러도 됩니다.']};
+  if(/Android/.test(ua)) return {lead:'Chrome에서는 메뉴에서 추가합니다.',steps:['화면 오른쪽 위의 메뉴(⋮)를 누릅니다.','“홈 화면에 추가” 또는 “앱 설치”를 누릅니다.','“설치”(또는 “추가”)를 누릅니다.']};
+  return {lead:'컴퓨터에서는 브라우저의 설치 기능을 씁니다.',steps:['주소창 오른쪽 끝의 설치 아이콘(모니터에 화살표 모양)을 누릅니다.','아이콘이 없으면 브라우저 메뉴(⋮)에서 “앱 설치” 또는 “바로가기 만들기”를 고릅니다.']};
+}
+function openInstHelp(){
+  var g=installGuide();
+  $('inLead').textContent=g.lead; $('inMsg').textContent='';
+  $('inSteps').innerHTML=g.steps.map(function(x){return '<li>'+esc(x)+'</li>';}).join('');
+  $('instModal').classList.add('show');
+}
+function closeInstHelp(){$('instModal').classList.remove('show');}
+function doInstall(){
+  if(standalone){$('instState').textContent='이미 홈 화면 앱으로 열려 있습니다.';return;}
+  if(!deferredInstall){openInstHelp();return;}
+  var ev=deferredInstall; deferredInstall=null;
+  try{
+    ev.prompt();
+    ev.userChoice.then(function(r){if(r&&r.outcome==='accepted'){$('install').hidden=true;lsSet(INST_KEY,'done');}},function(){});
+  }catch(e){openInstHelp();}
+}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;});
+window.addEventListener('appinstalled',function(){deferredInstall=null;$('install').hidden=true;lsSet(INST_KEY,'done');$('instState').textContent='홈 화면에 추가했습니다. 이제 아이콘을 눌러 바로 열 수 있습니다.';});
+if(standalone){$('instState').textContent='이미 홈 화면 앱으로 열려 있습니다.';$('btnInstall2').hidden=true;}
+else if(!lsGet(INST_KEY)) $('install').hidden=false;
+$('btnInstall').onclick=doInstall;
+$('btnInstall2').onclick=doInstall;
+$('btnInstallX').onclick=function(){$('install').hidden=true;lsSet(INST_KEY,'x');if(map) setTimeout(function(){map.invalidateSize();},0);};
+$('inClose').onclick=closeInstHelp;
+$('instModal').addEventListener('click',function(e){if(e.target===$('instModal')) closeInstHelp();});
+$('inCopy').onclick=function(){
+  var u=location.href.split('#')[0];
+  function fail(){$('inMsg').textContent='주소: '+u;}
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function(){$('inMsg').textContent='앱 주소를 복사했습니다.';},fail); else fail();
+};
 
 /* ---------- 이벤트 ---------- */
 $('tabs').addEventListener('click',function(e){var b=e.target.closest('[data-view]');if(!b) return;
