@@ -1,6 +1,6 @@
 // 바다낚시 실황을 홈 화면 앱으로 설치할 수 있게 하고, 신호가 약할 때도 화면 틀이 열리게 합니다.
 // 앱 화면 파일과 지도 라이브러리만 보관합니다. 실시간 자료와 지도 그림은 보관하지 않고 항상 인터넷에서 새로 받습니다.
-const CACHE = 'seafish-shell-v11';
+const CACHE = 'seafish-shell-v12';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
